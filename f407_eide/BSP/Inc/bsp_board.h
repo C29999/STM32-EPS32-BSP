@@ -8,13 +8,14 @@
  *   2. bsp_board_millis 封装 HAL_GetTick，为应用层的非阻塞轮询提供毫秒计数。
  *   3. g_board_clock_hz 供调试器观察当前计算得到的内核时钟频率，单位为 Hz。
  *   4. 初始化电池采样的软件状态并开始等待窗口；不在初始化中阻塞读取。
+ *   5. 启动 CAN1 BSP，结果保存在 g_can_init_status；失败时继续保留LED和其他调试观察功能。
  *
  * 依赖关系：
- *   接口实现在 bsp_board.c 中，依赖 STM32 HAL、CMSIS 时钟变量、bsp_led 和 bsp_battery 模块。
- *   HAL_Init、SystemClock_Config、MX_GPIO_Init 和 MX_ADC1_Init 由 CubeMX 生成的启动流程负责调用。
+ *   接口实现在 bsp_board.c 中，依赖 STM32 HAL、CMSIS、bsp_led、bsp_battery 和 bsp_can。
+ *   HAL_Init、SystemClock_Config、MX_GPIO_Init、MX_ADC1_Init、MX_CAN1_Init 由 CubeMX 启动流程调用。
  *
  * 使用方法：
- *   1. 在 main 中依次完成 HAL_Init、SystemClock_Config、MX_GPIO_Init、MX_ADC1_Init，再调用 bsp_board_init。
+ *   1. 在 main 中先完成 HAL、时钟、GPIO、ADC1、CAN1 的 CubeMX 初始化，再调用 bsp_board_init。
  *   2. 应用层包含本文件，通过 bsp_board_millis 获取时间，以无符号减法计算经过的毫秒数。
  *   3. 调试时观察 g_board_clock_hz；该值依据寄存器和标称振荡器频率计算，不代表实测结果。
  *
@@ -32,6 +33,7 @@
 #define BSP_BOARD_H
 
 #include <stdint.h>
+#include "bsp_can.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -39,10 +41,12 @@ extern "C" {
 
 /** 调试观察值：依据寄存器和标称振荡器频率计算，单位 Hz，并非实测频率。 */
 extern volatile uint32_t g_board_clock_hz;
+/** CAN BSP 初始化结果；失败时保留其他bring-up观察功能，需复位并排查。 */
+extern volatile bsp_can_status_t g_can_init_status;
 
 /**
- * @brief 初始化板级软件状态：刷新时钟观察值、关闭 LED、建立电池采样等待起点。
- * @pre HAL_Init、SystemClock_Config、MX_GPIO_Init、MX_ADC1_Init 已完成。
+ * @brief 刷新时钟观察值、关闭LED、建立电池等待起点并启动CAN1；CAN结果单独记录。
+ * @pre HAL_Init、SystemClock_Config、MX_GPIO_Init、MX_ADC1_Init、MX_CAN1_Init 已完成。
  * @note 在 main 初始化阶段调用；其他板级外设确认后在此扩展。
  * @return 无。
  */

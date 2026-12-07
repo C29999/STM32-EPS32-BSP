@@ -61,6 +61,10 @@ void Error_Handler(void);
 #define LED_HEARTBEAT_GPIO_Port GPIOE
 #define BAT_ADC_Pin GPIO_PIN_0
 #define BAT_ADC_GPIO_Port GPIOC
+#define CAN_RX_Pin GPIO_PIN_0
+#define CAN_RX_GPIO_Port GPIOD
+#define CAN_TX_Pin GPIO_PIN_1
+#define CAN_TX_GPIO_Port GPIOD
 
 /* USER CODE BEGIN Private defines */
 

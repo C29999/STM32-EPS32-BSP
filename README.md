@@ -2,15 +2,20 @@
 
 目标：为自研 STM32F407 + ESP32-P4C5 双 MCU 主板建立可复现的 BSP、驱动、RTOS 和通信工程。
 
-## 当前阶段：HAL BSP 与 CubeMX 集成已通过软件验证
+## 当前阶段：HAL BSP、电池采样与 CAN 联调已通过软件构建和主机测试
 
 2026-12-07 已完成 BSP 分层和中文接口注释，通过 CubeMX 重新生成及 USER CODE 保留检查、
-主机逻辑测试，以及 EIDE 完整重编译（22 个 C 文件 + 1 个汇编文件，0 错误、0 警告）。
+四套主机逻辑测试；接入 CAN 后 EIDE 完整重编译为 30 个 C 文件 + 1 个汇编文件，0 错误、0 警告。
 ELF、HEX、BIN、MAP 均已生成；尚未执行实板烧录、断点或 LED 验证。
 
 当前配置为设计资料中的 STM32F407VET6、512 KiB Flash、128 KiB 普通 SRAM；
-64 KiB CCM 暂不使用。固件使用内部 HSI 16 MHz，PE3 / D642 高电平亮，正常轮询时每 500 ms
-翻转一次。设计资料中的外部晶振为 8 MHz，目前未启用；型号、装配和连接仍需上板确认。
+64 KiB CCM 暂不使用。固件使用板载 HSE 8 MHz，经 PLL 得 SYSCLK 32 MHz，再经 AHB /2，
+内核和外设总线保持16 MHz。PE3 / D642高电平亮，每500ms翻转；晶振装配与启动仍需上板确认。
+PC0 / ADC1_IN10 已接入电池电压 BSP，App 每 1000ms 读取 16 次平均并保存调试观察值。
+模块测量保护后母线电压，使用有限超时的同步采样；默认参考电压未标定，板卡仍在打样。
+CAN1 使用 PD0/PD1 和板上 SN65HVD230，默认500k；已封装中断接收队列、非阻塞发送和错误统计。
+电脑 USB-CAN 发送标准数据帧0x701，主板以0x702回显；0x700为每秒状态帧。
+接线、终端电阻、模块固件区别和验收步骤见 [CAN联调说明](docs/f407-can.md)。
 
 ## 打开和编译
 
@@ -43,18 +48,22 @@ GUI 完整工程生成和 Makefile 构建尚未验证，详见 [CubeMX 工作流
 
 从 [`main.c`](f407_eide/Core/Src/main.c) 开始，沿调用关系阅读：
 
-`Reset_Handler → SystemInit → main → 复位原因记录 → HAL_Init → SystemClock_Config → MX_GPIO_Init → bsp_board_init → app_bringup_init`
+`Reset_Handler → SystemInit → main → 复位原因记录 → HAL_Init → SystemClock_Config → MX_GPIO_Init → MX_ADC1_Init → MX_CAN1_Init → bsp_board_init → app_bringup_init`
 
-主循环调用 `app_bringup_process()`，通过 HAL tick 判断心跳到期，不使用阻塞延时。
+主循环调用 `app_bringup_process()`，处理CAN联调，并通过HAL tick调度心跳和电池采样，不调用HAL_Delay。
+电池读取本身会有限阻塞，时序约束见 [电池采样说明](docs/f407-battery.md)。
 
 | 层 / 文件 | 职责与接口 |
 | --- | --- |
 | `Core/` | CubeMX 维护时钟、GPIO、MSP 和中断；自有接入代码放在 USER CODE 块 |
-| `BSP/Inc/board_pins.h` | 复用 CubeMX 的 LED 引脚标签，定义板级有效电平 |
+| `BSP/Inc/board_pins.h` | 复用 CubeMX 的 LED / BAT_ADC 引脚标签，管理有效电平与电池前端阻值 |
+| `BSP/Inc/bsp_battery.h` | 原始值读取、16 次平均、电压换算、等待与错误状态 |
+| `BSP/Inc/bsp_can.h`、`bsp_can_irq.h` | 经典CAN收发、64帧接收队列、状态统计及HAL回调桥接 |
 | `BSP/Inc/bsp_led.h` | `bsp_led_init/set/toggle`，通过 HAL 操作 LED |
 | `BSP/Inc/bsp_board.h` | `bsp_board_init/millis`，记录系统时钟并提供毫秒时间 |
 | `BSP/Inc/bsp_diagnostics.h` | 记录启动阶段、复位原因、异常寄存器和断言位置 |
-| `App/Inc/app_bringup.h` | `app_bringup_init/process`，管理 500 ms 心跳与翻转计数 |
+| `App/Inc/app_bringup.h` | `app_bringup_init/process`，管理 500 ms 心跳与 1000 ms 电池采样 |
+| `App/Inc/app_can_test.h` | USB-CAN临时状态/回显协议，可关闭，不作为最终双MCU协议 |
 | `Startup/`、`Linker/` | 启动和内存布局，当前栈预留 4096 B、堆为 0 |
 | `Drivers/` | 保留许可证和固定版本的上游 CMSIS / HAL 源码 |
 
@@ -75,6 +84,10 @@ App、BSP 和四个含自有逻辑的 Core C 文件使用 `-Wall -Wextra -Werror
 
 测试直接编译 App / BSP，使用 HAL / CMSIS 替身覆盖 499/500 ms 边界、延迟轮询、
 时间和计数回绕、重新初始化、LED 极性及故障记录。该测试不验证真实中断、电气连接或实板时序。
+电池独立测试覆盖 16380 个换算点、平均、上电等待、HAL 错误清理、满量程和失败时输出保护；
+App 测试另行验证采样周期及旧数据状态。
+CAN测试覆盖收发边界、队列溢出与回绕、PRIMASK恢复、HAL错误、bus-off、初始化失败路径；
+联调App测试覆盖白名单回显、状态帧编码、邮箱忙、周期与序号回绕。实际USB-CAN通信尚待首板。
 
 ## 目录
 
@@ -89,6 +102,8 @@ App、BSP 和四个含自有逻辑的 Core C 文件使用 `-Wall -Wextra -Werror
 - [x] 通过 MCP 完整重编译，生成 ELF / HEX / BIN。
 - [x] CubeMX 重新生成保留自有代码及中文注释。
 - [x] BSP / App 主机逻辑测试通过。
+- [x] 电池采样 BSP、ADC CubeMX 配置、主机边界测试和 EIDE 构建通过。
+- [ ] 实板核对电池模拟前端、采样时序与 VDDA，完成电压标定。
 - [ ] 核对实板型号、电源、SWD 和 PE3 连接，完成 ST-LINK 烧录。
 - [ ] 安装并验证调试器后停在 `main()`。
 - [ ] PE3 灯闪烁，测得约 1 秒一个完整周期。
@@ -98,5 +113,7 @@ App、BSP 和四个含自有逻辑的 Core C 文件使用 `-Wall -Wextra -Werror
 [CubeMX 工作流](docs/cubemx-workflow.md) ·
 [编译记录](docs/build-2026-12-07.txt) ·
 [上板验收](docs/f407-bring-up.md)
+
+[电池采样接口与标定](docs/f407-battery.md) · [电池构建记录](docs/build-battery-2026-12-07.txt)
 
 硬件连接、器件装配和引脚功能以最终实板和最新原理图为准。尚未上板验证的内容不能标记为完成。

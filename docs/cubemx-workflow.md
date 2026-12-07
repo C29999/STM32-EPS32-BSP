@@ -51,13 +51,23 @@ GUI 完整工程生成和 Makefile 构建尚未验证。
 | `Core/Src/main.c` | USER CODE 内接入 BSP / App；`SystemClock_Config` 由 CubeMX 生成 |
 | `Core/Src/gpio.c`、MSP、中断文件 | 初始化由 CubeMX 维护；自有回调和异常处理放在 USER CODE 内 |
 | `Core/Inc/stm32f4xx_hal_conf.h` | 由 CubeMX 生成，生成后核对模块使能和频率宏 |
-| `BSP/Inc`、`BSP/Src` | 板级引脚约定、LED、时基接口、诊断；公开接口在头文件写中文说明 |
+| `BSP/Inc`、`BSP/Src` | 板级引脚、LED、电池、CAN、时基、诊断；头文件提供中文文件说明和接口注释 |
 | `App/Inc`、`App/Src` | 功能流程和非阻塞轮询 |
 | `Drivers/`、`Startup/`、`Linker/`、`.eide/` | 本脚本不更新，分别维护固定依赖、内存布局及 EIDE 构建配置 |
 
 GPIO 模式由 `MX_GPIO_Init()` 设置，BSP 初始化在它之后执行。`board_pins.h` 复用
 `main.h` 中的 `LED_HEARTBEAT_Pin` / `LED_HEARTBEAT_GPIO_Port`，修改标签时同步修改对应引用。
 自有接入代码只写在 USER CODE 块内；块外的生成代码应通过修改 `.ioc` 更新，否则下次生成可能被覆盖。
+
+电池新增 PC0 / BAT_ADC / ADC1_IN10，GPIO 模拟模式在 `adc.c` 的 MSP 初始化中生成。
+启动顺序为 `MX_GPIO_Init → MX_ADC1_Init → MX_CAN1_Init → bsp_board_init`；BSP使用已初始化的句柄。
+ADC 为 12 位、单次软件触发、PCLK2/4、480 周期采样，无 DMA/中断。
+ADC 的 USER CODE 中文说明也纳入保留检查，详见 [电池采样](f407-battery.md)。
+
+CAN1新增PD0/PD1 AF9以及TX/RX0/SCE中断，抢占优先级均为6；`can.c` USER CODE转发八个HAL回调。
+`.ioc`使用HSE8MHz、PLL M8/N192/P6、AHB/2，PCLK1仍为16MHz；CAN预分频2、BS1=13、BS2=2、SJW=1。
+重新生成后核对 `HAL_CAN_MODULE_ENABLED`、`HSE_VALUE=8000000`、中断与回调；
+自动重发关闭、ABOM开启。过滤器和接收队列由BSP管理，测试协议放在App，详见 [CAN联调](f407-can.md)。
 
 ## 新增外设
 
@@ -75,7 +85,7 @@ EIDE 打开工程期间，通过界面或 MCP 更新路径和选项；不要依�
 
 `.ioc` 选择 `STM32Cube FW_F4 V1.28.1`；项目实际编译的 HAL 固定为 `v1.8.6`，
 详见 [依赖记录](dependencies.md)。本机未安装完整 F4 固件包，本次 CLI 生成只更新 Core，
-已通过实际重编译验证当前 HSI + GPIO 最小配置。新增外设或升级 CubeMX 后需要重新检查
+已通过实际重编译验证当前 HSE/PLL + GPIO + ADC1 + CAN1 配置。新增外设或升级 CubeMX 后需要重新检查
 生成结果与固定 HAL 的兼容性。
 
 `.ioc` 中 `TargetToolchain=Makefile` 是 CubeMX 配置选项；本项目已验收的构建入口是 EIDE。

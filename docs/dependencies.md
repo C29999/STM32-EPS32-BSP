@@ -40,6 +40,37 @@ HAL 配置文件 `Core/Inc/stm32f4xx_hal_conf.h` 当前由 CubeMX 根据 `.ioc` 
 
 ## 原始来源
 
+### 2026-12-07 电池 ADC 增补
+
+从同一固定提交的本地原始源码副本 `tmp/hal-f4/STMicroelectronics-stm32f4xx-hal-driver-6ef30cf`
+补齐 ADC 模块，未修改第三方实现。`stm32f4xx_hal_adc.h` 自身依赖 LL ADC 头文件，
+因此一并加入该头文件；BSP 对外和采集实现仍使用 HAL API，没有另行加入 LL ADC 源文件。
+
+| 文件（相对 HAL 驱动目录） | SHA-256 |
+| --- | --- |
+| `Inc/stm32f4xx_hal_adc.h` | `d1be882b4bef7d53646e85e3d1783b47e7880647ee8a1436da58d652c803b12f` |
+| `Inc/stm32f4xx_hal_adc_ex.h` | `c7da815c495df4b6d5e0764af990c1ae8df871fdd9e7f6e49416e931d40b3a0f` |
+| `Inc/stm32f4xx_ll_adc.h` | `fabfc9706709a9997e96d87aee25356b3ca84021668a915ad816ba42e1babadc` |
+| `Src/stm32f4xx_hal_adc.c` | `4f7ea0c32a5c1500f27eaa77876fb7bb3c982d0845a1f15286aeb3dd5be67468` |
+| `Src/stm32f4xx_hal_adc_ex.c` | `54378229ed51c2b3e4665983bc0e9a644eca93a7838f622f7234710071967965` |
+
+CubeMX 生成的 HAL 配置现已启用 `HAL_ADC_MODULE_ENABLED`，EIDE 源目录自动收集新增 `.c`。
+当前 ADC 配置为单通道轮询，不使用 ADC DMA 或中断。已进入本次完整构建与主机测试范围。
+
+### 2026-12-07 CAN 增补
+
+从上述固定HAL v1.8.6提交的本地原始副本补齐非Legacy的CAN驱动，文件逐字节一致：
+
+| 文件（相对HAL驱动目录） | SHA-256 |
+| --- | --- |
+| `Inc/stm32f4xx_hal_can.h` | `96d0992786c833703f7b165bb0d05be87c48cf5667bb437c6e72812409c74e56` |
+| `Src/stm32f4xx_hal_can.c` | `306376efc392862121c3f656948c308b3e98cf0ec6df8f5b8194fcdd487c0a2c` |
+
+CubeMX已生成 `HAL_CAN_MODULE_ENABLED`，EIDE自动收集CAN Core/HAL/BSP/App新增源文件。
+本次未新增电脑端Python库、USB驱动或第三方CAN工具；模块实际固件/软件兼容性尚未验证。
+
+### 上游地址
+
 - CMSIS Core：`https://github.com/ARM-software/CMSIS_5/tree/5.9.0`
 - ST Device：`https://github.com/STMicroelectronics/cmsis-device-f4/tree/8c79dcf2f1d866d139a5d66240083ae6194b6dd1`
 - ST HAL：`https://github.com/STMicroelectronics/stm32f4xx-hal-driver/tree/6ef30cf0ef6cc29ad518f37b9e6de89b6b815f90`

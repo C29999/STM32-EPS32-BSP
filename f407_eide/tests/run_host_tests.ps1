@@ -23,6 +23,31 @@ try {
     if ($LASTEXITCODE -ne 0) { throw '主机测试编译失败。' }
     & $exe
     if ($LASTEXITCODE -ne 0) { throw '主机测试失败。' }
+    $batteryExe = Join-Path $output 'test_battery.exe'
+    & $compilerPath -std=c11 -Wall -Wextra -Werror -O2 `
+        "-I$PSScriptRoot/stubs" "-I$root/BSP/Inc" "-I$root/Core/Inc" `
+        "$PSScriptRoot/test_battery.c" "$root/BSP/Src/bsp_battery.c" -o $batteryExe
+    if ($LASTEXITCODE -ne 0) { throw '电池 BSP 主机测试编译失败。' }
+    & $batteryExe
+    if ($LASTEXITCODE -ne 0) { throw '电池 BSP 主机测试失败。' }
+    $canExe = Join-Path $output 'test_can.exe'
+    & $compilerPath -std=c11 -Wall -Wextra -Werror -O2 `
+        "-I$PSScriptRoot/stubs" "-I$root/BSP/Inc" "-I$root/Core/Inc" `
+        "$PSScriptRoot/test_can.c" "$root/BSP/Src/bsp_can.c" -o $canExe
+    if ($LASTEXITCODE -ne 0) { throw 'CAN BSP 主机测试编译失败。' }
+    & $canExe
+    if ($LASTEXITCODE -ne 0) { throw 'CAN BSP 主机测试失败。' }
+    foreach ($stage in @('filter', 'start', 'notify')) {
+        & $canExe $stage
+        if ($LASTEXITCODE -ne 0) { throw "CAN 初始化失败路径测试失败：$stage" }
+    }
+    $appCanExe = Join-Path $output 'test_app_can.exe'
+    & $compilerPath -std=c11 -Wall -Wextra -Werror -O2 `
+        "-I$root/App/Inc" "-I$root/BSP/Inc" `
+        "$PSScriptRoot/test_app_can.c" "$root/App/Src/app_can_test.c" -o $appCanExe
+    if ($LASTEXITCODE -ne 0) { throw 'CAN App 主机测试编译失败。' }
+    & $appCanExe
+    if ($LASTEXITCODE -ne 0) { throw 'CAN App 主机测试失败。' }
 } finally {
     $env:PATH = $previousPath
 }

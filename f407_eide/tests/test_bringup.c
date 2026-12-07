@@ -23,6 +23,11 @@ static jmp_buf fault_exit;
 static unsigned battery_inits;
 static unsigned battery_reads;
 static bsp_battery_status_t battery_result = BSP_BATTERY_OK;
+static unsigned can_inits;
+/* 此套验证主App接入，CAN驱动和联调协议各有独立实际源码测试。 */
+bsp_can_status_t bsp_can_init(void) { ++can_inits; return BSP_CAN_OK; }
+void app_can_test_init(void) {}
+void app_can_test_process(void) {}
 
 /* App 调度测试隔离电池采集，实际电池 BSP 在 test_battery.c 中单独通过 HAL 替身测试。 */
 void bsp_battery_init(void) { ++battery_inits; }
@@ -82,6 +87,7 @@ static void test_board_and_led(void)
     bsp_board_init();
     assert(clock_updates == 1U && g_board_clock_hz == 16000000U);
     assert(battery_inits == 1U);
+    assert(can_inits == 1U && g_can_init_status == BSP_CAN_OK);
     assert(led == GPIO_PIN_RESET);
     bsp_led_set(true);
     assert(led == GPIO_PIN_SET);

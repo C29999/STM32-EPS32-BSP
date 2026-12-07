@@ -1,0 +1,94 @@
+/*********************************************************************************************************************
+ * 文件名称：bsp_can.h
+ * 文件说明：STM32F407 CAN1 板级驱动，封装经典 CAN 帧收发、接收缓存和通信诊断。
+ * 硬件连接：PD0/CAN_RX、PD1/CAN_TX → U6 SN65HVD230 → 公共 CAN_H/CAN_L；RS 由 0Ω 接地。
+ *
+ * 功能说明：
+ *   支持 11 位标准 ID、29 位扩展 ID、数据帧和远程帧，DLC 为 0..8；不支持 CAN FD。
+ *   发送只提交硬件邮箱；接收由 FIFO0 中断搬入 64 帧软件队列，主循环按顺序取出。
+ *   队列满丢弃新帧并计数；硬件溢出统计事件次数，无法还原实际丢帧数。
+ *
+ * 依赖与初始化：
+ *   HAL_Init → SystemClock_Config → MX_CAN1_Init → bsp_can_init（由 bsp_board_init 调用）。
+ *   CubeMX 维护 PD0/PD1 AF9、CAN1 TX/RX0/SCE 中断及位时序；回调通过 bsp_can_irq.h 转发。
+ *   当前 PCLK1=16MHz，预分频2、BS1=13、BS2=2、SJW=1，500kbit/s，采样点87.5%。
+ *   过滤器 bank0 全接收至 FIFO0，CAN2 分界 bank14；今后启用 CAN2 时统一分配过滤器。
+ *
+ * 使用方法：
+ *   构造 bsp_can_frame_t 后调用 bsp_can_send；OK 仅表示入邮箱，用 tx_completed 确认总线发送完成。
+ *   周期调用 bsp_can_receive 直到 EMPTY，或按应用预算限量读取；get_stats 获取一致的诊断快照。
+ *   init/send/receive/get_stats 均仅供裸机主循环调用，不支持 RTOS 多任务并发及 ISR 调用。
+ *
+ * 限制与恢复：
+ *   自动重发关闭，仲裁失败或无 ACK 均由调用方决定是否重试，不承诺可靠送达或应用处理成功。
+ *   ABOM 开启，bus-off 由控制器等待总线恢复；bus_off 是当前 ESR 状态，error_history 是历史。
+ *   未连接电脑时 CAN 初始化仍可成功，不能把 started 当作通信成功；发生初始化错误需复位排查。
+ *   初始化成功后再次 init 为无操作，不清队列或统计。无动态分配；计数器自然回绕。
+ *   BSP独占 hcan1；运行中不得绕过BSP调用 HAL_CAN_Stop/DeInit 或重新配置过滤器/通知。
+ *   收发/快照使用短临界区并恢复原 PRIMASK；主循环必须及时消费，64 帧不保证满负载不丢包。
+ *********************************************************************************************************************/
+#ifndef BSP_CAN_H
+#define BSP_CAN_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define BSP_CAN_RX_CAPACITY 64U /* 接收软件队列的可用帧数。 */
+#define BSP_CAN_BITRATE 500000U /* 与 .ioc 的 CAN1 位时序同步维护，单位 bit/s。 */
+
+typedef enum {
+    BSP_CAN_OK = 0,
+    BSP_CAN_INVALID_ARGUMENT,
+    BSP_CAN_NOT_READY,
+    BSP_CAN_BUSY,
+    BSP_CAN_EMPTY,
+    BSP_CAN_BUS_OFF,
+    BSP_CAN_HAL_ERROR
+} bsp_can_status_t;
+
+typedef struct {
+    uint32_t id;             /* 原始数值 ID，不含 IDE/RTR 标志。 */
+    bool extended;           /* false=标准 ID，true=扩展 ID。 */
+    bool remote;             /* true=远程帧；DLC 表示请求长度，不含有效数据。 */
+    uint8_t dlc;             /* 数据长度/请求长度 0..8。 */
+    uint8_t data[8];         /* 远程帧及接收帧 DLC 以外的字节清零。 */
+    uint32_t timestamp_ms;   /* 接收中断软件时间，非总线硬件时间戳；发送忽略。 */
+} bsp_can_frame_t;
+
+typedef struct {
+    uint32_t tx_submitted;   /* 已进入硬件邮箱，不等于发送成功。 */
+    uint32_t tx_completed;   /* 硬件 TXOK 回调次数。 */
+    uint32_t tx_failed;      /* 邮箱仲裁失败或传输错误的完成次数。 */
+    uint32_t tx_aborted;     /* 硬件发送取消完成次数。 */
+    uint32_t tx_busy;        /* 邮箱满导致的提交拒绝次数。 */
+    uint32_t rx_received;    /* 成功读取的有效帧数，包含软件队列满时丢弃的帧。 */
+    uint32_t rx_dropped;     /* 软件队列满丢弃的新帧数。 */
+    uint32_t rx_overruns;    /* FIFO0 硬件溢出事件数。 */
+    uint32_t rx_invalid;     /* HAL 返回的异常 ID/IDE/RTR/DLC 帧数。 */
+    uint32_t rx_hal_errors;  /* FIFO 读取失败次数。 */
+    uint32_t error_events;   /* HAL 错误回调次数。 */
+    uint32_t last_error;     /* 最近一次 HAL 错误位掩码；成功时不清空。 */
+    uint32_t error_history;  /* 累计 HAL 错误位掩码。 */
+    uint32_t rx_queued;      /* 快照时的软件队列深度。 */
+    uint32_t esr;            /* 当前 CAN ESR，便于调试 TEC/REC/LEC。 */
+    bool started;           /* 本驱动已启动 CAN 并启用通知。 */
+    bool bus_off;           /* 当前 ESR.BOFF，硬件自动恢复后为 false。 */
+} bsp_can_stats_t;
+
+/** @brief 配置全接收过滤器、启动 CAN1 和中断。@return OK 或 HAL_ERROR；成功后重复调用无操作。 */
+bsp_can_status_t bsp_can_init(void);
+/** @brief 非阻塞提交一帧；frame 不可为 NULL，调用后可复用。@return OK/INVALID_ARGUMENT/NOT_READY/BUSY/BUS_OFF/HAL_ERROR。 */
+bsp_can_status_t bsp_can_send(const bsp_can_frame_t *frame);
+/** @brief 取出最早一帧；非 OK 时不改写 frame。@return OK/EMPTY/NOT_READY/INVALID_ARGUMENT。 */
+bsp_can_status_t bsp_can_receive(bsp_can_frame_t *frame);
+/** @brief 获取统计与实时总线状态；stats 不可为 NULL。@return OK 或 INVALID_ARGUMENT，允许初始化前读取。 */
+bsp_can_status_t bsp_can_get_stats(bsp_can_stats_t *stats);
+
+#ifdef __cplusplus
+}
+#endif
+#endif /* BSP_CAN_H */

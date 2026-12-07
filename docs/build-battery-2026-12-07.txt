@@ -1,0 +1,82 @@
+2026-12-07 电池电压 BSP 软件验证记录
+目标：STM32F407VET6 / HAL v1.8.6 / CubeMX 6.12.1 / EIDE Debug
+硬件依据：Hardware/reports/prototype-check-20261205/schematic.json 与用户提供截图。
+范围：PC0 / ADC1_IN10，单次软件触发，12 位，PCLK2/4，480 周期，16 次平均。
+CubeMX 复跑：build/cubemx/20261207-162352-7091d5d9，Core 已更新，USER CODE 检查通过。
+新增 ADC 源文件及 HAL 依赖来自原固定提交；公开接口和文件头已有中文说明。
+无实板烧录或测量；默认参考电压 3300mV 尚未标定；不提供电量百分比。
+
+主机逻辑测试（实际 bsp_battery.c + HAL 替身；App 调度另行测试）：
+PASS: board/LED, heartbeat, tick/count wrap, restart, diagnostics, battery scheduling/stale data
+PASS: battery startup/wrap, 16380 conversion points, averaging, HAL errors/cleanup, saturation, output preservation
+
+最终 EIDE 完整重编译原始输出：
+Succeed.
+
+Builder log:
+
+[ INFO ] start building at 2026-12-07 16:27:30
+
+[ TOOL ] arm-none-eabi-gcc.exe (GNU Arm Embedded Toolchain 10.3-2021.10) 10.3.1 20210824 (release)
+
+[ INFO ] file statistics (rebuild mode)
+
++---------+-----------+-----------+---------------+--------+
+| C Files | Cpp Files | Asm Files | Lib/Obj Files | Totals |
++---------+-----------+-----------+---------------+--------+
+| 26      | 0         | 1         | 0             | 27     |
++---------+-----------+-----------+---------------+--------+
+
+[ INFO ] start compiling (jobs: 8) ...
+
+>> [  3%] CC 'BSP/Src/bsp_board.c'
+>> [  7%] CC 'BSP/Src/bsp_led.c'
+>> [ 11%] CC 'Core/Src/main.c'
+>> [ 14%] CC 'BSP/Src/bsp_diagnostics.c'
+>> [ 18%] CC 'App/Src/app_bringup.c'
+>> [ 22%] CC 'Core/Src/gpio.c'
+>> [ 25%] CC 'BSP/Src/bsp_battery.c'
+>> [ 29%] CC 'Core/Src/adc.c'
+>> [ 33%] CC 'Core/Src/system_stm32f4xx.c'
+>> [ 37%] CC 'Core/Src/stm32f4xx_hal_msp.c'
+>> [ 40%] CC 'Core/Src/stm32f4xx_it.c'
+>> [ 44%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal.c'
+>> [ 48%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_cortex.c'
+>> [ 51%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_adc_ex.c'
+>> [ 55%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_dma.c'
+>> [ 59%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_adc.c'
+>> [ 62%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_flash_ramfunc.c'
+>> [ 66%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_exti.c'
+>> [ 70%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_flash_ex.c'
+>> [ 74%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_flash.c'
+>> [ 77%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_pwr.c'
+>> [ 81%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_gpio.c'
+>> [ 85%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_dma_ex.c'
+>> [ 88%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_pwr_ex.c'
+>> [ 92%] AS 'Startup/startup_stm32f407xx.s'
+>> [ 96%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_rcc_ex.c'
+>> [100%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_rcc.c'
+
+[ INFO ] start linking ...
+
+Memory region         Used Size  Region Size  %age Used
+           FLASH:        7124 B       512 KB      1.36%
+             RAM:        4312 B       128 KB      3.29%
+
+
+[ INFO ] start outputting files ...
+
+>> output hex file		[done]
+
+file path: "build/Debug/f407_bringup.hex"
+
+>> output bin file		[done]
+
+file path: "build/Debug/f407_bringup.bin"
+
+[ DONE ] build successfully !, elapsed time 0:0:2
+
+
+BIN SHA-256: f1552157f0843b9435cf9e1a1cd6a09a379b84efde8635a0fa380fa0f2411b8c
+BIN bytes: 7124
+Vector: SP=0x20020000, Reset=0x080017E1

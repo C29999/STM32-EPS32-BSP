@@ -6,8 +6,9 @@
  * 功能说明：
  *   1. 将 CubeMX 在 main.h 中生成的引脚标签映射为 BSP 使用的 BOARD_LED_* 宏。
  *   2. 定义心跳 LED 的点亮、熄灭电平，供 bsp_led.c 将逻辑亮灭转换为 GPIO 电平。
- *   3. 本文件仅提供配置，不执行 GPIO 初始化；GPIO 时钟、模式和初始电平由 MX_GPIO_Init 配置。
+ *   3. 本文件仅提供配置，不执行 GPIO 初始化；LED 的 GPIO 时钟、模式和初始电平由 MX_GPIO_Init 配置。
  *   4. 定义电池 ADC 引脚和前端电阻参数；PC0 模拟模式由 MX_ADC1_Init 内的 MSP 初始化配置。
+ *   5. CAN1 引脚由 main.h 的 CAN_RX/CAN_TX 标签提供，PD0/PD1 AF9 由 MX_CAN1_Init 配置。
  *
  * 硬件连接：
  *   心跳 LED 使用 PE3（LQFP100 第 2 脚），经 R642 接 D642 阳极，阴极接 GND，高电平点亮。

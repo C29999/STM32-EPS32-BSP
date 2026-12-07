@@ -19,6 +19,7 @@
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
 #include "adc.h"
+#include "can.h"
 #include "gpio.h"
 
 /* Private includes ----------------------------------------------------------*/
@@ -58,8 +59,8 @@ void SystemClock_Config(void);
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
 /* SystemClock_Config：由 CubeMX 维护，参数与返回值均为 void。
- * 当前 SYSCLK/HCLK/PCLK1/PCLK2 使用 HSI 16 MHz，各级不分频。
- * 板载 HSE 为 8 MHz，目前未启用；PLL 不作为系统时钟来源。
+ * 板载 HSE 8 MHz，经 PLL M=8/N=192/P=6 得 SYSCLK 32 MHz。
+ * AHB /2 后 HCLK/PCLK1/PCLK2 为16 MHz，维持ADC和毫秒时基配置；CAN使用晶体来源。
  * RCC 配置失败进入 Error_Handler。修改时钟应编辑 .ioc 后重新生成。
  */
 /* USER CODE END 0 */
@@ -73,7 +74,7 @@ int main(void)
 
   /* USER CODE BEGIN 1 */
   /* main：无参数，正常运行不返回。
-   * 初始化顺序：复位记录 → HAL → 时钟 → GPIO → ADC1 → BSP → App。
+   * 初始化顺序：复位记录 → HAL → 时钟 → GPIO → ADC1 → CAN1 → BSP → App。
    * 此处在 HAL_Init 之前保存并清除 RCC 复位标志。
    */
   bsp_diagnostics_boot_begin();
@@ -99,6 +100,7 @@ int main(void)
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
   MX_ADC1_Init();
+  MX_CAN1_Init();
   /* USER CODE BEGIN 2 */
   bsp_board_init();
   bsp_diagnostics_set_stage(BSP_BOOT_BOARD_READY);
@@ -136,10 +138,14 @@ void SystemClock_Config(void)
   /** Initializes the RCC Oscillators according to the specified parameters
   * in the RCC_OscInitTypeDef structure.
   */
-  RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSI;
-  RCC_OscInitStruct.HSIState = RCC_HSI_ON;
-  RCC_OscInitStruct.HSICalibrationValue = RCC_HSICALIBRATION_DEFAULT;
-  RCC_OscInitStruct.PLL.PLLState = RCC_PLL_NONE;
+  RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSE;
+  RCC_OscInitStruct.HSEState = RCC_HSE_ON;
+  RCC_OscInitStruct.PLL.PLLState = RCC_PLL_ON;
+  RCC_OscInitStruct.PLL.PLLSource = RCC_PLLSOURCE_HSE;
+  RCC_OscInitStruct.PLL.PLLM = 8;
+  RCC_OscInitStruct.PLL.PLLN = 192;
+  RCC_OscInitStruct.PLL.PLLP = RCC_PLLP_DIV6;
+  RCC_OscInitStruct.PLL.PLLQ = 4;
   if (HAL_RCC_OscConfig(&RCC_OscInitStruct) != HAL_OK)
   {
     Error_Handler();
@@ -149,8 +155,8 @@ void SystemClock_Config(void)
   */
   RCC_ClkInitStruct.ClockType = RCC_CLOCKTYPE_HCLK|RCC_CLOCKTYPE_SYSCLK
                               |RCC_CLOCKTYPE_PCLK1|RCC_CLOCKTYPE_PCLK2;
-  RCC_ClkInitStruct.SYSCLKSource = RCC_SYSCLKSOURCE_HSI;
-  RCC_ClkInitStruct.AHBCLKDivider = RCC_SYSCLK_DIV1;
+  RCC_ClkInitStruct.SYSCLKSource = RCC_SYSCLKSOURCE_PLLCLK;
+  RCC_ClkInitStruct.AHBCLKDivider = RCC_SYSCLK_DIV2;
   RCC_ClkInitStruct.APB1CLKDivider = RCC_HCLK_DIV1;
   RCC_ClkInitStruct.APB2CLKDivider = RCC_HCLK_DIV1;
 

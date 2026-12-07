@@ -27,7 +27,7 @@ extern volatile uint32_t g_battery_sample_ms;
 extern volatile uint32_t g_battery_sample_count;
 
 /**
- * @brief 关闭 LED，清零心跳和电池观察数据，并建立两路周期调度的起点。
+ * @brief 关闭LED，清零心跳、电池与CAN联调观察数据，并建立各周期起点。
  * @pre bsp_board_init 已完成，HAL 毫秒时基正在运行。
  * @note 可在主循环重复调用以重新开始计时；第一次翻转在 500 ms 后。
  * @return 无。
@@ -35,11 +35,12 @@ extern volatile uint32_t g_battery_sample_count;
 void app_bringup_init(void);
 
 /**
- * @brief 执行一次 bring-up 轮询，到期时翻转 LED 或采集电池电压。
+ * @brief 执行一次bring-up：处理CAN联调，到期时翻转LED或采集电池电压。
  * @pre app_bringup_init 已执行；仅主循环调用，不允许并发。
  * @note 主循环应频繁调用。延迟超过周期时只翻转一次，从当前时刻重计，
  *       不补闪。无符号差可跨 tick 回绕，但两次调用间隔必须小于 2^32 ms。
  *       电池读取会有限阻塞，最坏等待见 bsp_battery.h；心跳调度不使用阻塞延时。
+ *       CAN接收中断在电池采样期间继续缓存；软件队列有限，满载能力需上板验证。
  * @return 无。执行期间不调用 HAL_Delay，不允许在 ISR 中调用。
  */
 void app_bringup_process(void);

@@ -1,0 +1,52 @@
+CAN BSP software validation — 2026-12-07 (Asia/Shanghai)
+MCU: STM32F407VET6; HAL v1.8.6 fixed commit 6ef30cf0ef6cc29ad518f37b9e6de89b6b815f90
+CubeMX: 6.12.1; regenerated twice, final USER CODE preservation check passed.
+Final generation: build/cubemx/20261207-165013-2869d4dc
+HSE=8MHz, PLL M8/N192/P6 -> SYSCLK32MHz; AHB/2 -> HCLK/PCLK1/PCLK2=16MHz.
+CAN1: PD0/PD1 AF9, normal classic CAN 500k, prescaler2/BS1=13/BS2=2/SJW=1.
+Host tests: GCC D:/msys64/mingw64/bin/gcc.exe, -std=c11 -Wall -Wextra -Werror -O2.
+PASS: board/LED, heartbeat, tick/count wrap, restart, diagnostics, battery scheduling/stale data
+PASS: battery startup/wrap, 16380 conversion points, averaging, HAL errors/cleanup, saturation, output preservation
+PASS: CAN frames, TX completion/busy, RX ordering/overflow/wrap, PRIMASK, errors/bus-off recovery
+PASS: CAN init filter/start/notification failures and cleanup (3 separate processes)
+PASS: CAN test protocol, ID/RTR gating, payload, periodic/tick/sequence wrap, busy/error policy, RX budget
+EIDE: full rebuild succeeded, 30 C + 1 ASM, no errors or warnings.
+FLASH: 11364 B; RAM: 5816 B including 4096 B reserved stack (not measured stack peak).
+ELF: 3 CAN IRQ handlers + 8 HAL callbacks are strong symbols.
+Binary: CAN1 TX/RX0/SCE vector entries match those strong handlers with Thumb bit set.
+Not performed: flashing, physical CAN communication, USB adapter driver checks, HSE startup, hardware error recovery or throughput tests.
+
+Upstream CAN file equality and SHA-256:
+Inc/stm32f4xx_hal_can.h: 96d0992786c833703f7b165bb0d05be87c48cf5667bb437c6e72812409c74e56
+Src/stm32f4xx_hal_can.c: 306376efc392862121c3f656948c308b3e98cf0ec6df8f5b8194fcdd487c0a2c
+
+BIN SHA-256: a050061b65edbcd60a02444a13834382edfc18deb15ce85d10025d7f0603b4fa
+BIN size: 11364 bytes
+
+Original EIDE compiler log:
+>>> info
+
+Compiler Full Name: arm-none-eabi-gcc.exe (GNU Arm Embedded Toolchain 10.3-2021.10) 10.3.1 20210824 (release)
+Compiler Version: 10.3.1
+Builder Mode: Rebuild
+The amount of C files: 30
+The amount of C++ files: 0
+The amount of Asm files: 1
+
+>>> prebuild
+
+
+
+>>> cc
+
+
+
+>>> ld
+
+Memory region         Used Size  Region Size  %age Used
+           FLASH:       11364 B       512 KB      2.17%
+             RAM:        5816 B       128 KB      4.44%
+
+
+>>> postbuild
+
