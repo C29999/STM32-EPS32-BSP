@@ -11,6 +11,8 @@ CAN_HandleTypeDef hcan1 = {&peripheral, 0U};
 static CAN_HandleTypeDef other;
 static uint32_t tick = 123U, primask, free_mailboxes = 3U, notifications;
 static unsigned filters, starts, stops, tx_calls;
+static uint32_t pending, next_mailbox = 1U, aborted;
+static HAL_StatusTypeDef abort_result;
 static HAL_StatusTypeDef filter_result, start_result, notify_result, tx_result, rx_result;
 static CAN_TxHeaderTypeDef sent_header;
 static uint8_t sent_data[8];
@@ -48,9 +50,21 @@ HAL_StatusTypeDef HAL_CAN_AddTxMessage(CAN_HandleTypeDef *hcan, const CAN_TxHead
                                      const uint8_t data[], uint32_t *mailbox)
 {
     assert(hcan == &hcan1 && primask == 1U);
-    ++tx_calls; sent_header = *header; memcpy(sent_data, data, 8U); *mailbox = 1U;
+    ++tx_calls; sent_header = *header; memcpy(sent_data, data, 8U); *mailbox = next_mailbox;
+    if (tx_result == HAL_OK) pending |= next_mailbox;
     if (tx_result != HAL_OK) hcan->ErrorCode = HAL_CAN_ERROR_ACK;
     return tx_result;
+}
+uint32_t HAL_CAN_IsTxMessagePending(const CAN_HandleTypeDef *hcan, uint32_t mailboxes)
+{
+    assert(hcan == &hcan1 && primask == 1U); return pending & mailboxes;
+}
+HAL_StatusTypeDef HAL_CAN_AbortTxRequest(CAN_HandleTypeDef *hcan, uint32_t mailboxes)
+{
+    assert(hcan == &hcan1 && primask == 1U);
+    if (abort_result == HAL_OK) aborted |= mailboxes;
+    else hcan->ErrorCode = HAL_CAN_ERROR_ACK;
+    return abort_result;
 }
 uint32_t HAL_CAN_GetRxFifoFillLevel(const CAN_HandleTypeDef *hcan, uint32_t fifo)
 {
@@ -203,6 +217,39 @@ static void test_errors(void)
     assert(stats().last_error == HAL_CAN_ERROR_ACK);
 }
 
+/* 多节点自动重发时，邮箱仍受主循环超时管理；取消请求与完成分别计数。 */
+static void test_tx_timeout(void)
+{
+    bsp_can_frame_t frame = {0};
+    pending = 0U; bsp_can_process();
+    tick = UINT32_MAX - 50U;
+    for (uint32_t i = 0U; i < 3U; ++i) {
+        next_mailbox = 1UL << i;
+        assert(bsp_can_send(&frame) == BSP_CAN_OK);
+    }
+    tick += 99U; primask = 1U; bsp_can_process();
+    assert(aborted == 0U && primask == 1U);
+    tick += 1U; primask = 0U; bsp_can_process();
+    assert(aborted == 7U && stats().tx_timeout_requests == 3U && primask == 0U);
+    bsp_can_process(); assert(stats().tx_timeout_requests == 3U); /* 不重复请求尚未完成的取消。 */
+    pending = 0U; bsp_can_on_tx_abort(&hcan1); bsp_can_process();
+    assert(stats().tx_aborted == 2U);
+    /* 旧完成事件尚在排队时邮箱可能已复用；轮询只看当前硬件请求与新时间，不由旧回调清计时。 */
+    next_mailbox = 1U; aborted = 0U;
+    assert(bsp_can_send(&frame) == BSP_CAN_OK);
+    tick += 99U; assert(bsp_can_send(&frame) == BSP_CAN_OK);
+    bsp_can_on_tx_complete(&hcan1);
+    tick += 1U; bsp_can_process(); assert(aborted == 0U);
+    tick += 99U; abort_result = HAL_ERROR; bsp_can_process();
+    assert(stats().tx_timeout_requests == 3U && stats().last_error == HAL_CAN_ERROR_ACK);
+    abort_result = HAL_OK; bsp_can_process();
+    assert(aborted == 1U && stats().tx_timeout_requests == 4U);
+    /* 已完成的请求不应误报超时。 */
+    pending = 0U; bsp_can_process(); assert(bsp_can_send(&frame) == BSP_CAN_OK);
+    pending = 0U; tick += 100U; aborted = 0U; bsp_can_process();
+    assert(aborted == 0U && stats().tx_timeout_requests == 4U);
+}
+
 int main(int argc, char **argv)
 {
     if (argc > 1) { test_init_failure(argv[1]); puts("PASS: CAN init failure/cleanup"); return 0; }
@@ -213,8 +260,8 @@ int main(int argc, char **argv)
     assert(notifications == (CAN_IT_TX_MAILBOX_EMPTY | CAN_IT_RX_FIFO0_MSG_PENDING | CAN_IT_RX_FIFO0_OVERRUN |
            CAN_IT_ERROR | CAN_IT_ERROR_WARNING | CAN_IT_ERROR_PASSIVE | CAN_IT_BUSOFF | CAN_IT_LAST_ERROR_CODE));
     assert(bsp_can_init() == BSP_CAN_OK && filters == 1U && starts == 1U);
-    test_send(); test_receive(); test_errors();
+    test_send(); test_receive(); test_errors(); test_tx_timeout();
     assert(bsp_can_init() == BSP_CAN_OK && stats().rx_received == 145U);
-    puts("PASS: CAN frames, TX completion/busy, RX ordering/overflow/wrap, PRIMASK, errors/bus-off recovery");
+    puts("PASS: CAN frames, TX completion/busy/deadline/abort/reuse, RX ordering/overflow/wrap, PRIMASK, errors/bus-off recovery");
     return 0;
 }

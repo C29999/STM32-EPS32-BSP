@@ -1,7 +1,7 @@
 #include "app_bringup.h"
 #include "bsp_board.h"
 #include "bsp_led.h"
-#include "app_can_test.h"
+#include "app_can_comm.h"
 
 volatile uint32_t g_heartbeat_count;
 volatile bsp_battery_status_t g_battery_status;
@@ -21,14 +21,14 @@ void app_bringup_init(void)
     g_battery_sample = (bsp_battery_sample_t){0};
     g_battery_sample_ms = 0U;
     g_battery_sample_count = 0U;
-    app_can_test_init();
+    app_can_comm_init();
 }
 
 void app_bringup_process(void)
 {
     const uint32_t now = bsp_board_millis();
     /* 优先消费CAN队列；电池采样期间CAN中断仍能继续缓存。 */
-    app_can_test_process();
+    app_can_comm_process();
 
     /* 用时间差判断到期，避免 now >= deadline 在计数回绕时失效。 */
     if ((uint32_t)(now - s_last_heartbeat_ms) >= APP_HEARTBEAT_INTERVAL_MS) {

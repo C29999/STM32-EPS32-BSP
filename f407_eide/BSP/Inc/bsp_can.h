@@ -17,10 +17,11 @@
  * 使用方法：
  *   构造 bsp_can_frame_t 后调用 bsp_can_send；OK 仅表示入邮箱，用 tx_completed 确认总线发送完成。
  *   周期调用 bsp_can_receive 直到 EMPTY，或按应用预算限量读取；get_stats 获取一致的诊断快照。
- *   init/send/receive/get_stats 均仅供裸机主循环调用，不支持 RTOS 多任务并发及 ISR 调用。
+ *   init/process/send/receive/get_stats 均仅供裸机主循环调用，不支持 RTOS 多任务并发及 ISR 调用。
  *
  * 限制与恢复：
- *   自动重发关闭，仲裁失败或无 ACK 均由调用方决定是否重试，不承诺可靠送达或应用处理成功。
+ *   自动重发开启，适应多个节点竞争；process在邮箱等待超过100ms后请求取消，不等待取消完成。
+ *   须频繁调用process；CPU停机或主循环阻塞会推迟取消，不能作为硬实时期限。不承诺应用送达。
  *   ABOM 开启，bus-off 由控制器等待总线恢复；bus_off 是当前 ESR 状态，error_history 是历史。
  *   未连接电脑时 CAN 初始化仍可成功，不能把 started 当作通信成功；发生初始化错误需复位排查。
  *   初始化成功后再次 init 为无操作，不清队列或统计。无动态分配；计数器自然回绕。
@@ -39,6 +40,7 @@ extern "C" {
 
 #define BSP_CAN_RX_CAPACITY 64U /* 接收软件队列的可用帧数。 */
 #define BSP_CAN_BITRATE 500000U /* 与 .ioc 的 CAN1 位时序同步维护，单位 bit/s。 */
+#define BSP_CAN_TX_TIMEOUT_MS 100U /* 从提交计时，到期后的下一次process请求取消；包括重发与仲裁等待。 */
 
 typedef enum {
     BSP_CAN_OK = 0,
@@ -65,6 +67,7 @@ typedef struct {
     uint32_t tx_failed;      /* 邮箱仲裁失败或传输错误的完成次数。 */
     uint32_t tx_aborted;     /* 硬件发送取消完成次数。 */
     uint32_t tx_busy;        /* 邮箱满导致的提交拒绝次数。 */
+    uint32_t tx_timeout_requests; /* 超时取消请求次数；可能与发送完成竞争，不等于实际取消次数。 */
     uint32_t rx_received;    /* 成功读取的有效帧数，包含软件队列满时丢弃的帧。 */
     uint32_t rx_dropped;     /* 软件队列满丢弃的新帧数。 */
     uint32_t rx_overruns;    /* FIFO0 硬件溢出事件数。 */
@@ -81,6 +84,8 @@ typedef struct {
 
 /** @brief 配置全接收过滤器、启动 CAN1 和中断。@return OK 或 HAL_ERROR；成功后重复调用无操作。 */
 bsp_can_status_t bsp_can_init(void);
+/** @brief 主循环检查3个邮箱，超时异步取消；须频繁调用，未启动时无操作。无参数/返回值。 */
+void bsp_can_process(void);
 /** @brief 非阻塞提交一帧；frame 不可为 NULL，调用后可复用。@return OK/INVALID_ARGUMENT/NOT_READY/BUSY/BUS_OFF/HAL_ERROR。 */
 bsp_can_status_t bsp_can_send(const bsp_can_frame_t *frame);
 /** @brief 取出最早一帧；非 OK 时不改写 frame。@return OK/EMPTY/NOT_READY/INVALID_ARGUMENT。 */

@@ -26,8 +26,8 @@ static bsp_battery_status_t battery_result = BSP_BATTERY_OK;
 static unsigned can_inits;
 /* 此套验证主App接入，CAN驱动和联调协议各有独立实际源码测试。 */
 bsp_can_status_t bsp_can_init(void) { ++can_inits; return BSP_CAN_OK; }
-void app_can_test_init(void) {}
-void app_can_test_process(void) {}
+void app_can_comm_init(void) {}
+void app_can_comm_process(void) {}
 
 /* App 调度测试隔离电池采集，实际电池 BSP 在 test_battery.c 中单独通过 HAL 替身测试。 */
 void bsp_battery_init(void) { ++battery_inits; }

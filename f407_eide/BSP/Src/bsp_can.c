@@ -10,6 +10,9 @@ static volatile uint32_t s_tail;
 static volatile uint32_t s_count;
 static volatile bool s_started;
 static volatile bsp_can_stats_t s_stats;
+static uint32_t s_tx_started_ms[3];
+static uint32_t s_tx_tracked;
+static uint32_t s_tx_cancelling;
 
 /* 保存并关闭可屏蔽中断；退出时恢复调用前的 PRIMASK，不能无条件开中断。 */
 static uint32_t can_lock(void)
@@ -45,6 +48,8 @@ bsp_can_status_t bsp_can_init(void)
     s_tail = 0U;
     s_count = 0U;
     s_stats = (bsp_can_stats_t){0};
+    s_tx_tracked = 0U;
+    s_tx_cancelling = 0U;
     filter.FilterBank = 0U;
     filter.FilterMode = CAN_FILTERMODE_IDMASK;
     filter.FilterScale = CAN_FILTERSCALE_32BIT;
@@ -67,6 +72,30 @@ bsp_can_status_t bsp_can_init(void)
         return BSP_CAN_HAL_ERROR;
     }
     return BSP_CAN_OK;
+}
+
+void bsp_can_process(void)
+{
+    if (!s_started) return;
+    uint32_t now = HAL_GetTick();
+    uint32_t saved = can_lock();
+    for (uint32_t i = 0U; i < 3U; ++i) {
+        uint32_t mailbox = 1UL << i; /* HAL的CAN_TX_MAILBOX0/1/2分别为1/2/4。 */
+        if ((s_tx_tracked & mailbox) == 0U) continue;
+        if (HAL_CAN_IsTxMessagePending(&hcan1, mailbox) == 0U) {
+            s_tx_tracked &= ~mailbox;
+            s_tx_cancelling &= ~mailbox;
+        } else if ((s_tx_cancelling & mailbox) == 0U &&
+                   (uint32_t)(now - s_tx_started_ms[i]) >= BSP_CAN_TX_TIMEOUT_MS) {
+            if (HAL_CAN_AbortTxRequest(&hcan1, mailbox) == HAL_OK) {
+                s_tx_cancelling |= mailbox;
+                ++s_stats.tx_timeout_requests;
+            } else {
+                can_save_error();
+            }
+        }
+    }
+    __set_PRIMASK(saved);
 }
 
 bsp_can_status_t bsp_can_send(const bsp_can_frame_t *frame)
@@ -100,6 +129,11 @@ bsp_can_status_t bsp_can_send(const bsp_can_frame_t *frame)
         result = BSP_CAN_HAL_ERROR;
     } else {
         ++s_stats.tx_submitted;
+        for (uint32_t i = 0U; i < 3U; ++i) {
+            if (mailbox == (1UL << i)) s_tx_started_ms[i] = HAL_GetTick();
+        }
+        s_tx_tracked |= mailbox;
+        s_tx_cancelling &= ~mailbox;
         result = BSP_CAN_OK;
     }
     __set_PRIMASK(saved);

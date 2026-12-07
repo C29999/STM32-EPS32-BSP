@@ -9,6 +9,7 @@ srcDirs:
   - Startup
   - Drivers/STM32F4xx_HAL_Driver/Src
   - App/Src
+  - ../common
 virtualFolder:
   name: <virtual_root>
   files: []
@@ -30,6 +31,7 @@ targets:
         - Drivers/CMSIS/Include
         - Drivers/CMSIS/Device/ST/STM32F4xx/Include
         - Drivers/STM32F4xx_HAL_Driver/Inc
+        - ../common
       libList: []
     excludeList: []
     settings:
