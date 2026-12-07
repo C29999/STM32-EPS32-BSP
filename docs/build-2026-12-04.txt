@@ -1,0 +1,54 @@
+Succeed.
+
+Builder log:
+
+[ INFO ] start building at 2026-12-04 10:31:36
+
+[ TOOL ] arm-none-eabi-gcc.exe (GNU Arm Embedded Toolchain 10.3-2021.10) 10.3.1 20210824 (release)
+
+[ INFO ] file statistics (rebuild mode)
+
++---------+-----------+-----------+---------------+--------+
+| C Files | Cpp Files | Asm Files | Lib/Obj Files | Totals |
++---------+-----------+-----------+---------------+--------+
+| 14      | 0         | 1         | 0             | 15     |
++---------+-----------+-----------+---------------+--------+
+
+[ INFO ] start compiling (jobs: 4) ...
+
+>> [  6%] CC 'Core/Src/stm32f4xx_it.c'
+>> [ 13%] CC 'Core/Src/main.c'
+>> [ 20%] CC 'BSP/Src/bsp_led.c'
+>> [ 26%] CC 'Core/Src/system_stm32f4xx.c'
+>> [ 33%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal.c'
+>> [ 40%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_flash_ex.c'
+>> [ 46%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_flash.c'
+>> [ 53%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_cortex.c'
+>> [ 60%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_flash_ramfunc.c'
+>> [ 66%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_pwr_ex.c'
+>> [ 73%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_pwr.c'
+>> [ 80%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_gpio.c'
+>> [ 86%] AS 'Startup/startup_stm32f407xx.s'
+>> [ 93%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_rcc_ex.c'
+>> [100%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_rcc.c'
+
+[ INFO ] start linking ...
+
+Memory region         Used Size  Region Size  %age Used
+           FLASH:        4364 B       512 KB      0.83%
+             RAM:        4152 B       128 KB      3.17%
+
+
+[ INFO ] start outputting files ...
+
+>> output hex file		[done]
+
+file path: "build/Debug/f407_bringup.hex"
+
+>> output bin file		[done]
+
+file path: "build/Debug/f407_bringup.bin"
+
+[ DONE ] build successfully !, elapsed time 0:0:1
+
+

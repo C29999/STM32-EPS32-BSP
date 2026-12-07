@@ -1,0 +1,125 @@
+F407 HAL BSP / CubeMX integration verification
+Date: 2026-12-07 (Asia/Shanghai)
+Project: f407_eide / f407_bringup / Debug
+
+Scope: software generation, host logic tests, ARM build, and static checks.
+No board flashing, debugger connection, LED waveform, or power measurement was performed.
+
+Tool versions:
+- EIDE 3.27.2; YAML project format 4.1
+- GNU Arm Embedded Toolchain 10.3-2021.10, GCC 10.3.1
+- STM32CubeMX 6.12.1 / DB.6.0.121
+
+CubeMX regeneration:
+- tools/generate_cubemx.ps1 completed with USER CODE preservation checks passing.
+- Java file.encoding=UTF-8 preserves Chinese comments.
+- Successful run: build/cubemx/20261207-143353-50fd6fdf/
+- The original log reports: Code succesfully generated under .../generated/Core
+- Nonempty USER CODE blocks were compared, ignoring CRLF and outer whitespace only.
+- Files without USER CODE were required to keep the same hash.
+- Earlier default-encoding run was rejected before Core writeback; UTF-8 run passed.
+- This validates CLI Core generation plus EIDE integration for the current configuration.
+- Full GUI project generation, firmware-package copying, and Makefile builds were not tested.
+
+Host logic tests:
+Command (from f407_eide):
+  & '.\tests\run_host_tests.ps1' -Compiler 'D:\msys64\mingw64\bin\gcc.exe'
+Result:
+  PASS: board/LED, 499/500 ms, delayed poll, tick/count wrap, restart, diagnostics
+The test compiles actual App/BSP sources with HAL/CMSIS stubs and
+-std=c11 -Wall -Wextra -Werror -O2. It does not validate target interrupt timing or wiring.
+
+Vendor integrity:
+- 36 existing vendor files matched their pre-change SHA-256 values.
+- Six added DMA, DMA_EX, and EXTI headers/sources matched HAL commit
+  6ef30cf0ef6cc29ad518f37b9e6de89b6b815f90.
+- Startup/startup_stm32f407xx.s and Core/Src/system_stm32f4xx.c remain upstream originals.
+
+Static ARM output/configuration checks:
+- Vector table: 0x08000000
+- Initial SP: 0x20020000
+- Reset vector: 0x08000ECD; Thumb bit set
+- Reset_Handler symbol: 0x08000ECC
+- _sdata: 0x20000000; _edata/_sbss: 0x2000000C; _ebss: 0x20000064
+- g_heartbeat_count: 0x20000028
+- g_board_clock_hz: 0x20000030
+- g_bsp_diagnostics: 0x20000034
+- Effective HSE_VALUE: 8000000U; HSI_VALUE: 16000000U
+- System clock source: HSI, 16 MHz; HSE not enabled; PLL not selected
+- HAL modules: GPIO, RCC, PWR, FLASH, CORTEX, DMA, EXTI
+- App/BSP and four customized Core C files: -Wall -Wextra -Werror
+
+Final full rebuild: 22 C files + 1 assembly file, 0 errors, 0 warnings.
+Linker memory report: FLASH 4800 B / 512 KiB; RAM 4200 B / 128 KiB.
+RAM includes a 4096 B stack reservation, not a measured runtime stack peak.
+CCM is not used; heap reservation is zero.
+
+The original EIDE MCP build text follows:
+
+Succeed.
+
+Builder log:
+
+[ INFO ] start building at 2026-12-07 14:35:00
+
+[ TOOL ] arm-none-eabi-gcc.exe (GNU Arm Embedded Toolchain 10.3-2021.10) 10.3.1 20210824 (release)
+
+[ INFO ] file statistics (rebuild mode)
+
++---------+-----------+-----------+---------------+--------+
+| C Files | Cpp Files | Asm Files | Lib/Obj Files | Totals |
++---------+-----------+-----------+---------------+--------+
+| 22      | 0         | 1         | 0             | 23     |
++---------+-----------+-----------+---------------+--------+
+
+[ INFO ] start compiling (jobs: 8) ...
+
+>> [  4%] CC 'App/Src/app_bringup.c'
+>> [  8%] CC 'BSP/Src/bsp_board.c'
+>> [ 13%] CC 'BSP/Src/bsp_diagnostics.c'
+>> [ 17%] CC 'Core/Src/stm32f4xx_it.c'
+>> [ 21%] CC 'Core/Src/stm32f4xx_hal_msp.c'
+>> [ 26%] CC 'Core/Src/main.c'
+>> [ 30%] CC 'Core/Src/gpio.c'
+>> [ 34%] CC 'BSP/Src/bsp_led.c'
+>> [ 39%] CC 'Core/Src/system_stm32f4xx.c'
+>> [ 43%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal.c'
+>> [ 47%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_exti.c'
+>> [ 52%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_flash.c'
+>> [ 56%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_cortex.c'
+>> [ 60%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_dma_ex.c'
+>> [ 65%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_dma.c'
+>> [ 69%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_flash_ex.c'
+>> [ 73%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_flash_ramfunc.c'
+>> [ 78%] AS 'Startup/startup_stm32f407xx.s'
+>> [ 82%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_gpio.c'
+>> [ 86%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_pwr_ex.c'
+>> [ 91%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_pwr.c'
+>> [ 95%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_rcc_ex.c'
+>> [100%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_rcc.c'
+
+[ INFO ] start linking ...
+
+Memory region         Used Size  Region Size  %age Used
+           FLASH:        4800 B       512 KB      0.92%
+             RAM:        4200 B       128 KB      3.20%
+
+
+[ INFO ] start outputting files ...
+
+>> output hex file		[done]
+
+file path: "build/Debug/f407_bringup.hex"
+
+>> output bin file		[done]
+
+file path: "build/Debug/f407_bringup.bin"
+
+[ DONE ] build successfully !, elapsed time 0:0:1
+
+
+Artifact sizes and SHA-256:
+f407_bringup.elf: 194352 bytes; SHA-256 293a6b69ebe296328fc1ea3a8942333f1dad3e8ff7c95fcdf26510d9b3772d38
+f407_bringup.hex: 13590 bytes; SHA-256 49f179b142beefde41095e03281dc04fe577d80c4f47f0807c22fc6d1147929d
+f407_bringup.bin: 4800 bytes; SHA-256 2638eba68c0c92147b0bfab40eba98b8bcdf547467ed658c0f91466cc080af19
+f407_bringup.map: 91141 bytes; SHA-256 17edc345d1bb6734a65d069865a7b99237903ac656c99d38c729a06b5ba4fb9c

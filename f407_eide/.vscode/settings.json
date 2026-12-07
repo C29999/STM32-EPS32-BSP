@@ -1,0 +1,6 @@
+{
+  "EIDE.MCP.Server.Enable": true,
+  "EIDE.MCP.Server.Port": 8940,
+  "EIDE.ARM.GCC.InstallDirectory": "${userHome}/.eide/tools/gcc_arm_10.3_2021.10",
+  "C_Cpp.default.configurationProvider": "cl.eide"
+}

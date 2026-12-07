@@ -1,0 +1,11 @@
+{
+  "EIDE.MCP.Server.Enable": true,
+  "EIDE.MCP.Server.Port": 8940,
+  "files.exclude": {
+    "**/.eide": false,
+    "**/build": true,
+    "**/Debug": true,
+    "**/Release": true
+  },
+  "C_Cpp.intelliSenseEngine": "default"
+}

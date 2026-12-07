@@ -1,0 +1,58 @@
+# 依赖与来源
+
+本项目保存了阶段一需要的上游源码子集，未改写第三方实现。
+芯片型号来自本仓库的硬件设计资料，尚未以实物丝印确认。
+
+| 组件 | 固定版本 / 提交 | 工程位置 |
+| --- | --- | --- |
+| ARM CMSIS Core | CMSIS_5 `5.9.0` / `2b7495b8535bdcb306dac29b9ded4cfb679d7e5c` | `f407_eide/Drivers/CMSIS/Include` |
+| ST CMSIS Device F4 | `v2.6.12` / `8c79dcf2f1d866d139a5d66240083ae6194b6dd1` | `Drivers/CMSIS/Device/ST/STM32F4xx` |
+| ST STM32F4 HAL | `v1.8.6` / `6ef30cf0ef6cc29ad518f37b9e6de89b6b815f90` | `Drivers/STM32F4xx_HAL_Driver` |
+| GNU Arm Embedded Toolchain | `10.3-2021.10`，GCC `10.3.1 20210824` | 用户目录 `.eide/tools/gcc_arm_10.3_2021.10`，不纳入 Git |
+| EIDE | 本机 `3.27.2` | VS Code 扩展 `cl.eide` |
+| STM32CubeMX | 本机 `6.12.1`，数据库 `DB.6.0.121` | 本机安装；配置保存于 `f407_eide/f407_bringup.ioc` |
+
+ST 的 `startup_stm32f407xx.s` 和 `system_stm32f4xx.c` 分别复制到 `Startup/` 和 `Core/Src/`，
+保留原始内容，许可证随 ST CMSIS Device 一并保存在工程内。
+HAL 配置文件 `Core/Inc/stm32f4xx_hal_conf.h` 当前由 CubeMX 根据 `.ioc` 生成；
+板级代码、App、生成检查脚本和链接脚本由此工程维护。
+
+## CubeMX 模板与实际库版本
+
+`.ioc` 的 `ProjectManager.FirmwarePackage` 为 `STM32Cube FW_F4 V1.28.1`，它是生成配置中的
+包选择标记，不等于当前工程已换用该包内的全部驱动。本工程实际编译的 HAL 仍固定为上表
+`v1.8.6` 提交，CMSIS 也保持固定版本。版本升级需要单独审查，不能只修改 `.ioc` 标记后宣称完成。
+
+2026-12-07 在本机没有完整 F4 固件包的情况下，已实际通过 CubeMX 6.12.1 CLI `generate code`
+重新生成 Core、检查自有代码保留并完成 EIDE 重编译。GUI 完整工程生成、库复制和 Makefile
+构建尚未验证。日常使用项目的 [生成脚本](../f407_eide/tools/generate_cubemx.ps1)，
+流程见 [CubeMX 工作流](cubemx-workflow.md)。
+
+本次按 CubeMX 生成的 HAL 配置，从同一固定提交补齐以下六个文件，未修改上游实现：
+
+- `Inc/stm32f4xx_hal_dma.h`、`Src/stm32f4xx_hal_dma.c`
+- `Inc/stm32f4xx_hal_dma_ex.h`、`Src/stm32f4xx_hal_dma_ex.c`
+- `Inc/stm32f4xx_hal_exti.h`、`Src/stm32f4xx_hal_exti.c`
+
+构建启用 GPIO、RCC、PWR、FLASH、CORTEX、DMA、EXTI 模块；编译 DMA / EXTI 模块不代表
+已经配置了板上的 DMA 传输或外部中断应用。已有 36 个供应商源文件 / 头文件 / 启动文件的
+修改前后 SHA-256 均一致，新增六个文件也与固定提交的本地源码副本一致。
+
+## 原始来源
+
+- CMSIS Core：`https://github.com/ARM-software/CMSIS_5/tree/5.9.0`
+- ST Device：`https://github.com/STMicroelectronics/cmsis-device-f4/tree/8c79dcf2f1d866d139a5d66240083ae6194b6dd1`
+- ST HAL：`https://github.com/STMicroelectronics/stm32f4xx-hal-driver/tree/6ef30cf0ef6cc29ad518f37b9e6de89b6b815f90`
+- EIDE 工具索引：`https://github.com/github0null/eide_default_external_tools_index`
+- GCC 压缩包：该索引中的 `gcc_arm_v10`，下载地址 `https://clcl.site/resources/gcc_for_arm/gcc-arm-none-eabi-10.3-2021.10.7z`
+
+GCC 采用 EIDE 作者索引提供的镜像包；该包 SHA-256 本次记录为
+`0bf2cebba2ffe3368cafc8437274d2f13ac6bd11890ca2c53b912a5e4202faf6`。
+这是下载文件的复现校验值，不作为 Arm 官方签名声明。
+
+## 修改约定
+
+扩展驱动时，在 CubeMX 配置引脚、时钟和外设，在 `BSP/` 包装板级接口，在 `App/` 编排功能。
+Core 中的自有调用和回调只放在 USER CODE 块。新增 HAL 模块从同一固定提交补齐源码和头文件，
+同步核对 EIDE 源文件列表、包含路径以及 CubeMX 生成的 `stm32f4xx_hal_conf.h`。
+升级供应商版本时应单独记录版本差异，再进行编译和上板回归。

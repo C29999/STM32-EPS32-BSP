@@ -1,0 +1,17 @@
+# Build outputs
+build/
+out/
+Debug/
+Release/
+*.elf
+*.hex
+*.bin
+*.map
+*.lst
+
+# EIDE local state that should not be committed unless required by the project
+.vscode/.browse.VC.db*
+.eide.usr.ctx.json
+.eide/obj.options.*
+.eide/log/
+*.log

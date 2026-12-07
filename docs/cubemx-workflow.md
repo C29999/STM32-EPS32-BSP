@@ -1,0 +1,85 @@
+# CubeMX + EIDE 工作流
+
+本工程基于 STM32 HAL，CubeMX 负责生成初始化代码，EIDE 负责编译、链接和输出固件。
+2026-12-07 已验证 CubeMX 6.12.1 CLI 重新生成、USER CODE 保留和 EIDE 完整重编译。
+GUI 完整工程生成和 Makefile 构建尚未验证。
+
+## 修改配置并生成
+
+1. 用 CubeMX 打开 [`f407_bringup.ioc`](../f407_eide/f407_bringup.ioc)。
+2. 修改引脚、时钟或外设配置，保存 `.ioc`。保留 `Keep User Code` 和按外设生成 `.c/.h`
+   的设置；当前 PE3 标签为 `LED_HEARTBEAT`，BSP 引用该标签。
+3. 在 `f407_eide` 目录运行下面的脚本，替换为本机 CubeMX 安装路径。
+4. 确认输出“Core 已更新，USER CODE 检查通过”，检查生成差异，再在 EIDE 完整重编译。
+5. 若新增了外设，按下文补齐同版本 HAL 模块和 EIDE 配置，然后进行对应实板验证。
+
+```powershell
+& '.\tools\generate_cubemx.ps1' -CubeMxDirectory 'D:\Users\10503\AppData\Local\Programs\STM32CubeMX'
+```
+
+脚本也支持从其他目录调用，默认以脚本的上级目录为工程根目录；可用 `-ProjectDirectory`
+指定另一个包含 `f407_bringup.ioc` 的工程目录。
+
+## 生成与保留检查
+
+[`generate_cubemx.ps1`](../f407_eide/tools/generate_cubemx.ps1) 使用 CubeMX 自带的 Java，
+显式设置 `-Dfile.encoding=UTF-8`，防止 Windows 默认字符集损坏中文注释。
+
+每次执行在 `build/cubemx/<时间戳-唯一后缀>/` 保存：
+
+| 路径 | 内容 |
+| --- | --- |
+| `before/Core/` | 本次执行前的 Core 副本 |
+| `before/f407_bringup.ioc` | 本次生成使用的配置快照，已包含此前在 GUI 保存的修改 |
+| `generated/Core/` | 临时生成结果 |
+| `generate.txt` | CLI 命令 |
+| `cubemx.log` | CubeMX 原始输出 |
+
+脚本加载正式 `.ioc`，对临时 Core 副本执行 `generate code`，确认成功后比较旧文件中的
+所有非空 USER CODE 块，仅忽略换行风格和块首尾空白；不含 USER CODE 的文件要求哈希不变。
+校验通过才把 Core/Inc 和 Core/Src 下的 `.c/.h/.s` 写回正式工程。
+生成或校验失败时不会写回 Core，可在日志和临时副本中定位原因。
+
+脚本不提供整组文件写回的原子事务；若复制阶段因磁盘或权限错误中断，可从 `before/Core`
+恢复对应文件。USER CODE 检查只验证代码保留，不能证明新配置在硬件上正确。
+
+## 文件归属
+
+| 位置 | 修改方式 |
+| --- | --- |
+| `.ioc` | 配置引脚、时钟、外设及代码生成选项 |
+| `Core/Src/main.c` | USER CODE 内接入 BSP / App；`SystemClock_Config` 由 CubeMX 生成 |
+| `Core/Src/gpio.c`、MSP、中断文件 | 初始化由 CubeMX 维护；自有回调和异常处理放在 USER CODE 内 |
+| `Core/Inc/stm32f4xx_hal_conf.h` | 由 CubeMX 生成，生成后核对模块使能和频率宏 |
+| `BSP/Inc`、`BSP/Src` | 板级引脚约定、LED、时基接口、诊断；公开接口在头文件写中文说明 |
+| `App/Inc`、`App/Src` | 功能流程和非阻塞轮询 |
+| `Drivers/`、`Startup/`、`Linker/`、`.eide/` | 本脚本不更新，分别维护固定依赖、内存布局及 EIDE 构建配置 |
+
+GPIO 模式由 `MX_GPIO_Init()` 设置，BSP 初始化在它之后执行。`board_pins.h` 复用
+`main.h` 中的 `LED_HEARTBEAT_Pin` / `LED_HEARTBEAT_GPIO_Port`，修改标签时同步修改对应引用。
+自有接入代码只写在 USER CODE 块内；块外的生成代码应通过修改 `.ioc` 更新，否则下次生成可能被覆盖。
+
+## 新增外设
+
+先核对原理图与引脚用途，再在 `.ioc` 配置外设。生成后从项目固定的 HAL 提交补齐所需
+头文件和源文件，在 EIDE 工程中核对新增的 Core / HAL 源文件与包含路径，并检查
+`stm32f4xx_hal_conf.h` 模块开关。脚本不会自动下载 HAL 或修改 EIDE 配置。
+
+板级操作封装到 `bsp_<外设>.h/.c`，由 App 调用；中断或 HAL 回调在 USER CODE 内转发。
+涉及新增超时、状态机或边界逻辑时扩展主机测试，硬件通路仍需单独上板验证。
+
+EIDE 打开工程期间，通过界面或 MCP 更新路径和选项；不要依赖“手改 YAML 后重载”保留修改。
+修改源码后执行完整重编译，输出位于 `build/Debug/`。
+
+## 版本和当前验证边界
+
+`.ioc` 选择 `STM32Cube FW_F4 V1.28.1`；项目实际编译的 HAL 固定为 `v1.8.6`，
+详见 [依赖记录](dependencies.md)。本机未安装完整 F4 固件包，本次 CLI 生成只更新 Core，
+已通过实际重编译验证当前 HSI + GPIO 最小配置。新增外设或升级 CubeMX 后需要重新检查
+生成结果与固定 HAL 的兼容性。
+
+`.ioc` 中 `TargetToolchain=Makefile` 是 CubeMX 配置选项；本项目已验收的构建入口是 EIDE。
+若要验证 GUI 的 Generate Code 或使用完整固件包生成独立工程，先输出到另一个目录并审查
+差异，当前脚本的保留检查不覆盖这种生成方式。
+
+上板步骤与观察量见 [F407 bring-up](f407-bring-up.md)。

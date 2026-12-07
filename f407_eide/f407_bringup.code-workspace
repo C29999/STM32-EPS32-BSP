@@ -1,0 +1,20 @@
+{
+  "folders": [
+    { "path": "." },
+    { "name": "docs", "path": "../docs" },
+    { "name": "common", "path": "../common" }
+  ],
+  "settings": {
+    "EIDE.MCP.Server.Enable": true,
+    "EIDE.MCP.Server.Port": 8940,
+    "EIDE.ARM.GCC.InstallDirectory": "${userHome}/.eide/tools/gcc_arm_10.3_2021.10",
+    "C_Cpp.default.configurationProvider": "cl.eide",
+    "files.associations": { "*.h": "c", "*.c": "c" },
+    "files.encoding": "utf8",
+    "editor.insertSpaces": true,
+    "editor.tabSize": 4
+  },
+  "extensions": {
+    "recommendations": ["cl.eide", "ms-vscode.cpptools", "marus25.cortex-debug"]
+  }
+}
