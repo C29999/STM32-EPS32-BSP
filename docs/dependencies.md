@@ -69,6 +69,34 @@ CubeMX 生成的 HAL 配置现已启用 `HAL_ADC_MODULE_ENABLED`，EIDE 源目�
 CubeMX已生成 `HAL_CAN_MODULE_ENABLED`，EIDE自动收集CAN Core/HAL/BSP/App新增源文件。
 本次未新增电脑端Python库、USB驱动或第三方CAN工具；模块实际固件/软件兼容性尚未验证。
 
+### 2026-12-08 UART 增补
+
+从同一固定 HAL v1.8.6 / `6ef30cf0ef6cc29ad518f37b9e6de89b6b815f90` 本地副本
+补齐 UART 驱动，复制后 SHA-256 与来源一致，未修改上游实现：
+
+| 文件（相对HAL驱动目录） | SHA-256 |
+| --- | --- |
+| `Inc/stm32f4xx_hal_uart.h` | `42528bc9caa6e2fe96b7e6d7b3fcdf35d8d85ae38d33195a233e18a072f157a1` |
+| `Src/stm32f4xx_hal_uart.c` | `a74ed3a9a13a4fcbaada9e6f88f7d4fcabe2a75852a6ce4c09f8d4314a2e851a` |
+
+CubeMX启用 `HAL_UART_MODULE_ENABLED`，EIDE自动收集Core/HAL/BSP新增源文件。
+USART3使用IT收发；核对该固定HAL的 `UART_EndTransmit_IT` 由TC中断调用完成回调。
+不使用UART DMA，未引入SoftwareSerial、FlexiTimer2或其他Arduino库。
+
+### 2026-12-08 TIM 增补
+
+从同一固定 HAL v1.8.6 提交补齐 TIM/TIMEx，逐字节与本地上游副本一致，未修改供应商实现。
+
+| 文件 | SHA-256 |
+| --- | --- |
+| Inc/stm32f4xx_hal_tim.h | b0ad0b85dfb1b8e3c0840527bbb647828be531af46448c3159908d99fedd5b8a |
+| Inc/stm32f4xx_hal_tim_ex.h | aa6695d64677e8a7b46d719da3d81049290f42383c17e76271605bc68143fd1e |
+| Src/stm32f4xx_hal_tim.c | 0971e61dbfb3f4dec786c6c42ba447917df22167240aac64608bbdc084065faa |
+| Src/stm32f4xx_hal_tim_ex.c | b1d820d3bfe9a5a703e7c45ce6c02736c9aeb751f4df0585c8e149e252959ffe |
+
+CubeMX 启用 HAL_TIM_MODULE_ENABLED，TIM1/3/9 由 Core/tim.c 初始化；BSP 使用 HAL PWM API与寄存器宏。
+采用比较预装载和零脉宽常开方式，不配置 TIM 中断或 DMA。
+
 ### 上游地址
 
 - CMSIS Core：`https://github.com/ARM-software/CMSIS_5/tree/5.9.0`

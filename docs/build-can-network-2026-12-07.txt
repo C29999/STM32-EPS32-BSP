@@ -1,0 +1,56 @@
+Three-node CAN foundation validation — 2026-12-07 (Asia/Shanghai)
+F407 node=1; ESP32-P4 node=2; optional host node=3. Classical CAN, 500kbit/s.
+Shared sources: common/can_protocol.c, common/can_link.c; compiled directly by EIDE via ../common.
+MCU: STM32F407VET6, HAL v1.8.6 pinned source unchanged.
+CubeMX: 6.12.1; final regeneration build/cubemx/20261207-171244-86553f26; USER CODE check passed.
+AutoRetransmission=ENABLE, ABOM=ENABLE, BSP mailbox cancellation requested after 100ms in main-loop service.
+PING: independent per target, 250ms retry, maximum 3 attempts, 750ms total limit.
+Heartbeat: 1000ms per node, 3000ms online timeout; F407 independently probes ESP32 every 2000ms.
+EIDE full rebuild: 32 C + 1 ASM, zero errors and warnings.
+FLASH: 13376 B; RAM: 6344 B including 4096 B reserved stack; not runtime stack high-water measurement.
+BIN vector check: CAN1 TX/RX0/SCE point to strong handlers with Thumb bits set.
+ELF link check: shared protocol/link and F407 adapter included; old app_can_test_process absent.
+Not performed: ESP-IDF component/firmware build, real ESP32 TWAI or USB adapter driver integration,
+flashing, physical termination/topology or plug/unplug tests, hardware arbitration/ACK/bus-off and mailbox cancellation timing.
+The multi-node bus test uses three real common instances, not real MCU hardware.
+
+Host GCC tests (-std=c11 -Wall -Wextra -Werror -O2), five suites plus three init failure cases:
+PASS: board/LED, heartbeat, tick/count wrap, restart, diagnostics, battery scheduling/stale data
+PASS: battery startup/wrap, 16380 conversion points, averaging, HAL errors/cleanup, saturation, output preservation
+PASS: CAN frames, TX completion/busy/deadline/abort/reuse, RX ordering/overflow/wrap, PRIMASK, errors/bus-off recovery
+PASS: CAN init failure/cleanup
+PASS: CAN init failure/cleanup
+PASS: CAN init failure/cleanup
+PASS: F407 CAN adapter, shared routing, independent ESP32 probe, business queue/drop/wrap, RX budget, tick wrap, local busy/bus-off
+PASS: shared CAN codec, three-node routing, host absent/unplug/rejoin, independent peers, bounded retry/timeout, reply matching, tick wrap
+
+BIN SHA-256: 1bebca6a5a9a4aaee424067635344f6da140c1cf08b5d74635241f09725f7eee
+BIN bytes: 13376
+
+Original EIDE compiler log:
+>>> info
+
+Compiler Full Name: arm-none-eabi-gcc.exe (GNU Arm Embedded Toolchain 10.3-2021.10) 10.3.1 20210824 (release)
+Compiler Version: 10.3.1
+Builder Mode: Rebuild
+The amount of C files: 32
+The amount of C++ files: 0
+The amount of Asm files: 1
+
+>>> prebuild
+
+
+
+>>> cc
+
+
+
+>>> ld
+
+Memory region         Used Size  Region Size  %age Used
+           FLASH:       13376 B       512 KB      2.55%
+             RAM:        6344 B       128 KB      4.84%
+
+
+>>> postbuild
+

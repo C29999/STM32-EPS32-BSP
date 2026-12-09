@@ -9,13 +9,17 @@
  *   3. g_board_clock_hz 供调试器观察当前计算得到的内核时钟频率，单位为 Hz。
  *   4. 初始化电池采样的软件状态并开始等待窗口；不在初始化中阻塞读取。
  *   5. 启动 CAN1 BSP，结果保存在 g_can_init_status；失败时继续保留LED和其他调试观察功能。
+ *   6. 初始化 RS485 接收并记录 g_rs485_init_status，建立默认禁发的五路超声波管理器。
+ *
+ *   7. 校验并初始化七路 PWM 为无脉冲、未配置状态，记录 g_pwm_init_status。
  *
  * 依赖关系：
- *   接口实现在 bsp_board.c 中，依赖 STM32 HAL、CMSIS、bsp_led、bsp_battery 和 bsp_can。
- *   HAL_Init、SystemClock_Config、MX_GPIO_Init、MX_ADC1_Init、MX_CAN1_Init 由 CubeMX 启动流程调用。
+ *   接口实现在 bsp_board.c 中，依赖 STM32 HAL、CMSIS、LED、PWM、电池、CAN、RS485 和超声波 BSP。
+ *   HAL_Init、SystemClock_Config、MX_GPIO_Init、MX_ADC1_Init、MX_CAN1_Init、MX_USART3_UART_Init
+ *   以及 MX_TIM1/3/9_Init 由 CubeMX 启动流程调用，BSP 不重复配置这些外设。
  *
  * 使用方法：
- *   1. 在 main 中先完成 HAL、时钟、GPIO、ADC1、CAN1 的 CubeMX 初始化，再调用 bsp_board_init。
+ *   1. 在 main 中先完成 HAL、时钟、GPIO、ADC1、CAN1、USART3、TIM1/3/9 的 CubeMX 初始化，再调用 bsp_board_init。
  *   2. 应用层包含本文件，通过 bsp_board_millis 获取时间，以无符号减法计算经过的毫秒数。
  *   3. 调试时观察 g_board_clock_hz；该值依据寄存器和标称振荡器频率计算，不代表实测结果。
  *
@@ -34,6 +38,8 @@
 
 #include <stdint.h>
 #include "bsp_can.h"
+#include "bsp_pwm.h"
+#include "bsp_rs485.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -41,13 +47,17 @@ extern "C" {
 
 /** 调试观察值：依据寄存器和标称振荡器频率计算，单位 Hz，并非实测频率。 */
 extern volatile uint32_t g_board_clock_hz;
+/** PWM 参数校验与零脉宽启动结果；不代表电调/舵机波形已实测。 */
+extern volatile bsp_pwm_status_t g_pwm_init_status;
 /** CAN BSP 初始化结果；失败时保留其他bring-up观察功能，需复位并排查。 */
 extern volatile bsp_can_status_t g_can_init_status;
+/** RS485 初次开启接收的结果；失败后由超声波 process 驱动恢复，当前状态见 get_stats。 */
+extern volatile bsp_rs485_status_t g_rs485_init_status;
 
 /**
- * @brief 刷新时钟观察值、关闭LED、建立电池等待起点并启动CAN1；CAN结果单独记录。
- * @pre HAL_Init、SystemClock_Config、MX_GPIO_Init、MX_ADC1_Init、MX_CAN1_Init 已完成。
- * @note 在 main 初始化阶段调用；其他板级外设确认后在此扩展。
+ * @brief 刷新时钟、关闭 LED、初始化零脉宽 PWM、电池/CAN/RS485 和默认停止的超声波管理器。
+ * @pre HAL、时钟、GPIO、ADC1、CAN1、USART3、TIM1/3/9 的 CubeMX 初始化已完成。
+ * @note 仅 main 初始化阶段调用，不允许 ISR 或并发调用；不等待探头、不发送超声波请求。
  * @return 无。
  */
 void bsp_board_init(void);

@@ -10,11 +10,16 @@ typedef struct { uint32_t unused; } ADC_HandleTypeDef;
 typedef struct { uint32_t CSR; } RCC_TypeDef;
 typedef struct { uint32_t CFSR, HFSR, DFSR, AFSR, MMFAR, BFAR; } SCB_Type;
 extern GPIO_TypeDef test_gpioe;
+extern GPIO_TypeDef test_gpiod;
 extern RCC_TypeDef test_rcc;
 extern SCB_Type test_scb;
 extern uint32_t SystemCoreClock;
 #define GPIOE (&test_gpioe)
+#define GPIOD (&test_gpiod)
 #define GPIO_PIN_3 ((uint16_t)0x0008)
+#define GPIO_PIN_8 ((uint16_t)0x0100)
+#define GPIO_PIN_9 ((uint16_t)0x0200)
+#define GPIO_PIN_10 ((uint16_t)0x0400)
 #define RCC (&test_rcc)
 #define SCB (&test_scb)
 
@@ -101,4 +106,58 @@ HAL_StatusTypeDef HAL_CAN_GetRxMessage(CAN_HandleTypeDef *hcan, uint32_t fifo,
                                      CAN_RxHeaderTypeDef *header, uint8_t data[]);
 uint32_t HAL_CAN_GetError(const CAN_HandleTypeDef *hcan);
 HAL_StatusTypeDef HAL_CAN_ResetError(CAN_HandleTypeDef *hcan);
+
+/* UART 测试模拟 IT 启动和 TC/RX/错误事件，不模拟真实串口位时序。 */
+typedef struct { uint32_t SR; } USART_TypeDef;
+typedef struct { USART_TypeDef *Instance; uint32_t ErrorCode; } UART_HandleTypeDef;
+extern USART_TypeDef test_usart3;
+#define USART3 (&test_usart3)
+#define RESET 0U
+#define UART_FLAG_RXNE 0x20U
+#define __HAL_UART_GET_FLAG(uart, flag) (((uart)->Instance->SR & (flag)) != 0U)
+void test_uart_clear_ore(UART_HandleTypeDef *uart);
+#define __HAL_UART_CLEAR_OREFLAG(uart) test_uart_clear_ore(uart)
+HAL_StatusTypeDef HAL_UART_Abort(UART_HandleTypeDef *uart);
+HAL_StatusTypeDef HAL_UART_AbortReceive(UART_HandleTypeDef *uart);
+HAL_StatusTypeDef HAL_UART_Receive_IT(UART_HandleTypeDef *uart, uint8_t *data, uint16_t length);
+HAL_StatusTypeDef HAL_UART_Transmit_IT(UART_HandleTypeDef *uart, const uint8_t *data, uint16_t length);
+
+/* PWM 替身：位值依据固定 F4 HAL/CMSIS；CCR 预装载与活动值由测试单独模拟。 */
+typedef struct {
+    uint32_t CR1, SMCR, PSC, ARR, RCR, CCMR1, CCMR2, CCER, CNT;
+    uint32_t CCR[4], active[4];
+} TIM_TypeDef;
+typedef struct { TIM_TypeDef *Instance; } TIM_HandleTypeDef;
+typedef struct { uint32_t APB1CLKDivider, APB2CLKDivider; } RCC_ClkInitTypeDef;
+extern TIM_TypeDef test_tim1, test_tim3, test_tim9;
+#define TIM1 (&test_tim1)
+#define TIM3 (&test_tim3)
+#define TIM9 (&test_tim9)
+#define TIM_CHANNEL_1 0U
+#define TIM_CHANNEL_2 4U
+#define TIM_CHANNEL_3 8U
+#define TIM_CHANNEL_4 12U
+#define RCC_HCLK_DIV1 0U
+#define TIM_CR1_OPM 8U
+#define TIM_CR1_DIR 16U
+#define TIM_CR1_CMS 96U
+#define TIM_SMCR_SMS 7U
+#define TIM_SMCR_ECE 0x4000U
+#define TIM_CCMR1_CC1S 3U
+#define TIM_CCMR1_OC1PE 8U
+#define TIM_CCMR1_OC1M 0x70U
+#define TIM_OCMODE_PWM1 0x60U
+#define TIM_CCER_CC1P 2U
+#define TIM_CCER_CC1NE 4U
+#define TIM_CCER_CC1NP 8U
+void HAL_RCC_GetClockConfig(RCC_ClkInitTypeDef *clocks, uint32_t *latency);
+uint32_t HAL_RCC_GetPCLK1Freq(void);
+uint32_t HAL_RCC_GetPCLK2Freq(void);
+HAL_StatusTypeDef HAL_TIM_PWM_Start(TIM_HandleTypeDef *timer, uint32_t channel);
+void test_tim_set_compare(TIM_HandleTypeDef *timer, uint32_t channel, uint32_t value);
+void test_tim_preload(TIM_HandleTypeDef *timer, uint32_t channel, int enabled);
+#define __HAL_TIM_SET_COMPARE(t,c,v) test_tim_set_compare(t,c,v)
+#define __HAL_TIM_DISABLE_OCxPRELOAD(t,c) test_tim_preload(t,c,0)
+#define __HAL_TIM_ENABLE_OCxPRELOAD(t,c) test_tim_preload(t,c,1)
+
 #endif

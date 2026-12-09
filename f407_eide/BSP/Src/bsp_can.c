@@ -1,18 +1,24 @@
-/* CAN1 收发与诊断实现；配置和接口约定见 bsp_can.h。 */
+/*
+ * 文件说明：CAN1 收发与诊断实现，配置和公开接口约定见 bsp_can.h。
+ * 接收路径：FIFO0 -> HAL 回调 -> 软件帧队列 -> 主循环 receive；业务协议由 App 解析。
+ * 发送路径：send 提交硬件邮箱 -> 中断统计完成/失败 -> process 回收跟踪或请求超时取消。
+ * 主循环访问共享状态时保存并关闭可屏蔽中断；CAN 各中断同优先级，不互相抢占。
+ */
 #include "bsp_can.h"
 #include "bsp_can_irq.h"
 #include "can.h"
 #include <string.h>
 
+/* 用独立 count 区分空/满，因此全部 64 个槽都可用，不需要预留空槽。 */
 static bsp_can_frame_t s_rx_queue[BSP_CAN_RX_CAPACITY];
-static volatile uint32_t s_head;
-static volatile uint32_t s_tail;
-static volatile uint32_t s_count;
+static volatile uint32_t s_head;  /* 中断下一次入队的位置。 */
+static volatile uint32_t s_tail;  /* 主循环下一次出队的位置。 */
+static volatile uint32_t s_count; /* 已缓存帧数；中断增加、主循环在临界区内减少。 */
 static volatile bool s_started;
 static volatile bsp_can_stats_t s_stats;
-static uint32_t s_tx_started_ms[3];
-static uint32_t s_tx_tracked;
-static uint32_t s_tx_cancelling;
+static uint32_t s_tx_started_ms[3]; /* 各硬件邮箱最近一次提交的 tick。 */
+static uint32_t s_tx_tracked;       /* 位 0..2：主循环仍需检查的邮箱。 */
+static uint32_t s_tx_cancelling;    /* 位 0..2：已请求取消，等待硬件结束，避免重复请求。 */
 
 /* 保存并关闭可屏蔽中断；退出时恢复调用前的 PRIMASK，不能无条件开中断。 */
 static uint32_t can_lock(void)
@@ -38,6 +44,7 @@ static void can_save_error(void)
     (void)HAL_CAN_ResetError(&hcan1);
 }
 
+/** 初始化队列、过滤器与通知；成功后重复调用保持已有队列和统计。 */
 bsp_can_status_t bsp_can_init(void)
 {
     CAN_FilterTypeDef filter = {0};
@@ -61,6 +68,7 @@ bsp_can_status_t bsp_can_init(void)
         can_save_error();
         return BSP_CAN_HAL_ERROR;
     }
+    /* 先标记已启动，使通知开启后立即到来的 HAL 回调能够处理；通知失败则回滚。 */
     s_started = true;
     if (HAL_CAN_ActivateNotification(&hcan1, CAN_IT_RX_FIFO0_MSG_PENDING |
             CAN_IT_RX_FIFO0_OVERRUN | CAN_IT_TX_MAILBOX_EMPTY | CAN_IT_ERROR |
@@ -74,6 +82,7 @@ bsp_can_status_t bsp_can_init(void)
     return BSP_CAN_OK;
 }
 
+/** 检查有限的三个邮箱；超时只发起异步取消，不在主循环等待 ACK 或取消完成。 */
 void bsp_can_process(void)
 {
     if (!s_started) return;
@@ -83,6 +92,7 @@ void bsp_can_process(void)
         uint32_t mailbox = 1UL << i; /* HAL的CAN_TX_MAILBOX0/1/2分别为1/2/4。 */
         if ((s_tx_tracked & mailbox) == 0U) continue;
         if (HAL_CAN_IsTxMessagePending(&hcan1, mailbox) == 0U) {
+            /* 成功、失败或取消均可能让邮箱空闲；具体原因由 HAL 回调累计统计。 */
             s_tx_tracked &= ~mailbox;
             s_tx_cancelling &= ~mailbox;
         } else if ((s_tx_cancelling & mailbox) == 0U &&
@@ -98,6 +108,7 @@ void bsp_can_process(void)
     __set_PRIMASK(saved);
 }
 
+/** 复制帧数据并提交邮箱；返回 OK 后调用方可复用 frame，送达结果需另看统计或应用应答。 */
 bsp_can_status_t bsp_can_send(const bsp_can_frame_t *frame)
 {
     CAN_TxHeaderTypeDef header = {0};
@@ -114,8 +125,10 @@ bsp_can_status_t bsp_can_send(const bsp_can_frame_t *frame)
     header.DLC = frame->dlc;
     header.TransmitGlobalTime = DISABLE;
     if (!frame->remote) {
+        /* 远程帧只有请求长度，不能把调用方 data 当作有效负载发出。 */
         memcpy(payload, frame->data, frame->dlc);
     }
+    /* 空闲检查、提交和跟踪更新放在同一临界区，避免完成中断穿插修改共享统计。 */
     uint32_t saved = can_lock();
     if (!s_started) {
         result = BSP_CAN_NOT_READY;
@@ -129,6 +142,7 @@ bsp_can_status_t bsp_can_send(const bsp_can_frame_t *frame)
         result = BSP_CAN_HAL_ERROR;
     } else {
         ++s_stats.tx_submitted;
+        /* 邮箱可能已被复用：每次成功提交都重置该邮箱的起点和旧取消标记。 */
         for (uint32_t i = 0U; i < 3U; ++i) {
             if (mailbox == (1UL << i)) s_tx_started_ms[i] = HAL_GetTick();
         }
@@ -140,6 +154,7 @@ bsp_can_status_t bsp_can_send(const bsp_can_frame_t *frame)
     return result;
 }
 
+/** 按 FIFO 顺序复制最早一帧；未就绪或队列为空时保留调用方原值。 */
 bsp_can_status_t bsp_can_receive(bsp_can_frame_t *frame)
 {
     if (frame == NULL) {
@@ -159,6 +174,7 @@ bsp_can_status_t bsp_can_receive(bsp_can_frame_t *frame)
     return result;
 }
 
+/** 在同一短临界区复制累计值及当前队列/总线状态，避免组合出不同时刻的字段。 */
 bsp_can_status_t bsp_can_get_stats(bsp_can_stats_t *stats)
 {
     if (stats == NULL) {
@@ -175,6 +191,7 @@ bsp_can_status_t bsp_can_get_stats(bsp_can_stats_t *stats)
     return BSP_CAN_OK;
 }
 
+/** HAL FIFO0 回调入口：验证帧头后入队，处理量有界，不执行应用协议或回复发送。 */
 void bsp_can_on_rx_pending(CAN_HandleTypeDef *hcan)
 {
     if (hcan != &hcan1 || !s_started) {
@@ -209,6 +226,7 @@ void bsp_can_on_rx_pending(CAN_HandleTypeDef *hcan)
         }
         ++s_stats.rx_received;
         if (s_count == BSP_CAN_RX_CAPACITY) {
+            /* 保留先到帧的顺序，丢弃本次新帧；rx_received 仍包含这次有效接收。 */
             ++s_stats.rx_dropped;
         } else {
             s_rx_queue[s_head] = frame;
@@ -218,6 +236,7 @@ void bsp_can_on_rx_pending(CAN_HandleTypeDef *hcan)
     }
 }
 
+/** 任一邮箱 TXOK 的统一计数入口；邮箱跟踪位由主循环按硬件 pending 状态清理。 */
 void bsp_can_on_tx_complete(CAN_HandleTypeDef *hcan)
 {
     if (hcan == &hcan1 && s_started) {
@@ -225,6 +244,7 @@ void bsp_can_on_tx_complete(CAN_HandleTypeDef *hcan)
     }
 }
 
+/** 统计真正完成的取消；超时取消请求可能与正常发送完成竞争，二者计数不必相等。 */
 void bsp_can_on_tx_abort(CAN_HandleTypeDef *hcan)
 {
     if (hcan == &hcan1 && s_started) {
@@ -232,6 +252,7 @@ void bsp_can_on_tx_abort(CAN_HandleTypeDef *hcan)
     }
 }
 
+/** 分别记录接收溢出、各邮箱错误和累计错误位；不在错误回调内重启控制器。 */
 void bsp_can_on_error(CAN_HandleTypeDef *hcan)
 {
     if (hcan != &hcan1 || !s_started) {

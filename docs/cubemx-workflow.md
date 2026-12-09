@@ -60,14 +60,29 @@ GPIO 模式由 `MX_GPIO_Init()` 设置，BSP 初始化在它之后执行。`boar
 自有接入代码只写在 USER CODE 块内；块外的生成代码应通过修改 `.ioc` 更新，否则下次生成可能被覆盖。
 
 电池新增 PC0 / BAT_ADC / ADC1_IN10，GPIO 模拟模式在 `adc.c` 的 MSP 初始化中生成。
-启动顺序为 `MX_GPIO_Init → MX_ADC1_Init → MX_CAN1_Init → bsp_board_init`；BSP使用已初始化的句柄。
+启动顺序为 `MX_GPIO_Init → MX_ADC1_Init → MX_CAN1_Init → MX_USART3_UART_Init → bsp_board_init`；BSP使用已初始化的句柄。
 ADC 为 12 位、单次软件触发、PCLK2/4、480 周期采样，无 DMA/中断。
 ADC 的 USER CODE 中文说明也纳入保留检查，详见 [电池采样](f407-battery.md)。
 
 CAN1新增PD0/PD1 AF9以及TX/RX0/SCE中断，抢占优先级均为6；`can.c` USER CODE转发八个HAL回调。
 `.ioc`使用HSE8MHz、PLL M8/N192/P6、AHB/2，PCLK1仍为16MHz；CAN预分频2、BS1=13、BS2=2、SJW=1。
 重新生成后核对 `HAL_CAN_MODULE_ENABLED`、`HSE_VALUE=8000000`、中断与回调；
-自动重发关闭、ABOM开启。过滤器和接收队列由BSP管理，测试协议放在App，详见 [CAN联调](f407-can.md)。
+自动重发开启、ABOM开启；BSP主循环服务对超时邮箱请求取消。过滤器和RX队列由BSP管理，
+三端协议放在common，F407适配在App，详见 [三节点协议](can-protocol.md)。
+EIDE已通过MCP加入`../common`源目录和包含路径；重新生成不会修改这份共用代码。
+
+2026-12-08新增USART3：PD8/PD9 AF7、PD10输出且初始低电平，9600/8N1为候选串口配置。
+USART3中断优先级6，`usart.c` USER CODE按实例转发RX/TC/错误回调；BSP默认只接收。
+`.ioc` 的过采样值为 `USART3.OverSampling=UART_OVERSAMPLING_16`，生成后核对该HAL宏与模块使能。
+本轮已实际执行上述生成脚本，保留检查通过并完成EIDE完整构建；时钟、ADC1及CAN1配置未改动。
+UART驱动从同一固定HAL提交补齐，详见 [超声波BSP](f407-ultrasonic.md)。
+
+2026-12-08 增加 TIM1 CH1～4（PE9/11/13/14）、TIM9 CH1（PE5）和 TIM3 CH1～2（PA6/7）。
+PSC=15、ARR=19999、PWM1高有效、比较预装载，候选50Hz；初始Pulse=0，GPIO下拉。
+初始化顺序在USART3之后、bsp_board_init之前；不新增定时器中断/DMA、不改变系统时钟。
+实际生成两次并通过非空USER CODE保留检查；新增固定HAL的tim/tim_ex，EIDE自动收集。
+bsp_pwm_init启动零比较值输出，设备确认后才通过BSP显式启用非零脉宽。
+接口及失联策略见 [PWM执行器](f407-pwm-actuators.md)，验证证据见 [构建日志](build-pwm-2026-12-08.txt)。
 
 ## 新增外设
 

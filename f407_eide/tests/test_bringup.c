@@ -7,6 +7,7 @@
 #include "bsp_board.h"
 #include "bsp_diagnostics.h"
 #include "bsp_led.h"
+#include "bsp_ultrasonic.h"
 #include "stm32f4xx_hal.h"
 
 GPIO_TypeDef test_gpioe;
@@ -24,10 +25,24 @@ static unsigned battery_inits;
 static unsigned battery_reads;
 static bsp_battery_status_t battery_result = BSP_BATTERY_OK;
 static unsigned can_inits;
+static unsigned pwm_inits, pwm_polls, pwm_emergencies;
+
+static unsigned rs485_inits, ultrasonic_inits, ultrasonic_polls, can_polls;
+bsp_pwm_status_t bsp_pwm_init(void) { ++pwm_inits; return BSP_PWM_OK; }
+void bsp_pwm_process(void) { assert(pwm_polls == can_polls); ++pwm_polls; }
+void bsp_pwm_emergency_stop(void) { ++pwm_emergencies; }
+/* 此套只检查板级/主循环接入；实际 RS485 与管理器另有集成测试。未提供 start 替身，意外调用会链接失败。 */
+bsp_rs485_status_t bsp_rs485_init(void) { ++rs485_inits; return BSP_RS485_OK; }
+void bsp_ultrasonic_init(uint32_t now) { assert(now == tick); ++ultrasonic_inits; }
+void bsp_ultrasonic_process(uint32_t now)
+{
+    assert(now == tick && can_polls == ultrasonic_polls + 1U);
+    ++ultrasonic_polls;
+}
 /* 此套验证主App接入，CAN驱动和联调协议各有独立实际源码测试。 */
 bsp_can_status_t bsp_can_init(void) { ++can_inits; return BSP_CAN_OK; }
 void app_can_comm_init(void) {}
-void app_can_comm_process(void) {}
+void app_can_comm_process(void) { ++can_polls; }
 
 /* App 调度测试隔离电池采集，实际电池 BSP 在 test_battery.c 中单独通过 HAL 替身测试。 */
 void bsp_battery_init(void) { ++battery_inits; }
@@ -87,7 +102,9 @@ static void test_board_and_led(void)
     bsp_board_init();
     assert(clock_updates == 1U && g_board_clock_hz == 16000000U);
     assert(battery_inits == 1U);
+    assert(pwm_inits == 1U && g_pwm_init_status == BSP_PWM_OK);
     assert(can_inits == 1U && g_can_init_status == BSP_CAN_OK);
+    assert(rs485_inits == 1U && g_rs485_init_status == BSP_RS485_OK && ultrasonic_inits == 1U);
     assert(led == GPIO_PIN_RESET);
     bsp_led_set(true);
     assert(led == GPIO_PIN_SET);
@@ -175,7 +192,7 @@ static void test_diagnostics(void)
         bsp_fault_stop(BSP_FAULT_HARD);
         assert(0 && "fault handler returned");
     }
-    assert(irq_disables == 1U && barriers == 1U);
+    assert(irq_disables == 1U && barriers == 1U && pwm_emergencies == 1U);
     assert(g_bsp_diagnostics.fault_code == BSP_FAULT_HARD);
     assert(g_bsp_diagnostics.boot_stage == BSP_BOOT_CLOCK_READY);
     assert(g_bsp_diagnostics.exception_number == 3U);
@@ -243,6 +260,8 @@ int main(void)
     test_restart();
     test_diagnostics();
     test_battery_schedule();
-    puts("PASS: board/LED, heartbeat, tick/count wrap, restart, diagnostics, battery scheduling/stale data");
+    assert(ultrasonic_inits == 1U && ultrasonic_polls > 0U && ultrasonic_polls == can_polls);
+    assert(pwm_polls == can_polls && pwm_emergencies == 2U);
+    puts("PASS: board/PWM integration, emergency hook, LED, heartbeat, tick/count wrap, restart, diagnostics, battery scheduling/stale data");
     return 0;
 }

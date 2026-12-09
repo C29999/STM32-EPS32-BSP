@@ -23,7 +23,7 @@
  *   自动重发开启，适应多个节点竞争；process在邮箱等待超过100ms后请求取消，不等待取消完成。
  *   须频繁调用process；CPU停机或主循环阻塞会推迟取消，不能作为硬实时期限。不承诺应用送达。
  *   ABOM 开启，bus-off 由控制器等待总线恢复；bus_off 是当前 ESR 状态，error_history 是历史。
- *   未连接电脑时 CAN 初始化仍可成功，不能把 started 当作通信成功；发生初始化错误需复位排查。
+ *   其他节点未在线时CAN初始化仍可成功，不能把started当作连通或指定对端已收到；初始化错误需复位排查。
  *   初始化成功后再次 init 为无操作，不清队列或统计。无动态分配；计数器自然回绕。
  *   BSP独占 hcan1；运行中不得绕过BSP调用 HAL_CAN_Stop/DeInit 或重新配置过滤器/通知。
  *   收发/快照使用短临界区并恢复原 PRIMASK；主循环必须及时消费，64 帧不保证满负载不丢包。
@@ -43,13 +43,13 @@ extern "C" {
 #define BSP_CAN_TX_TIMEOUT_MS 100U /* 从提交计时，到期后的下一次process请求取消；包括重发与仲裁等待。 */
 
 typedef enum {
-    BSP_CAN_OK = 0,
-    BSP_CAN_INVALID_ARGUMENT,
-    BSP_CAN_NOT_READY,
-    BSP_CAN_BUSY,
-    BSP_CAN_EMPTY,
-    BSP_CAN_BUS_OFF,
-    BSP_CAN_HAL_ERROR
+    BSP_CAN_OK = 0,           /* 本次 API 操作成功；send 仅表示已提交邮箱。 */
+    BSP_CAN_INVALID_ARGUMENT, /* 空指针，或 ID/DLC 超出经典 CAN 范围。 */
+    BSP_CAN_NOT_READY,        /* CAN BSP 尚未成功启动。 */
+    BSP_CAN_BUSY,             /* 三个发送邮箱均被占用，可在后续主循环重试。 */
+    BSP_CAN_EMPTY,            /* 接收软件队列为空；输出帧保持原值。 */
+    BSP_CAN_BUS_OFF,          /* 控制器当前处于 bus-off，拒绝提交发送。 */
+    BSP_CAN_HAL_ERROR         /* HAL 配置、启动或发送调用失败，详情见错误统计。 */
 } bsp_can_status_t;
 
 typedef struct {

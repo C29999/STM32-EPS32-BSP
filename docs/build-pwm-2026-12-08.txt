@@ -1,0 +1,128 @@
+PWM BSP 软件验证记录
+日期：2026-12-08（Asia/Shanghai）
+范围：五路推进器、两路舵机，默认零脉宽、未配置设备。
+未烧录、未验证硬件波形/机械动作；无 Git 提交或推送。
+
+CubeMX：两次生成成功且非空USER CODE保留检查通过。
+最终检查目录：f407_eide/build/cubemx/20261208-171641-e08cdf46/
+原 RCC/ADC1/CAN1/USART3/NVIC 配置键未变；生成的 adc.c/can.c/usart.c/stm32f4xx_it.c 与本轮之前逐字节一致。
+main.c 的 SystemClock_Config 未改变。
+固定 HAL 的 TIM/TIMEx 四个文件与 v1.8.6 本地上游副本逐字节一致，哈希见 dependencies.md。
+
+主机测试（MinGW GCC，-std=c11 -Wall -Wextra -Werror -O2）：
+PASS: board/PWM integration, emergency hook, LED, heartbeat, tick/count wrap, restart, diagnostics, battery scheduling/stale data
+PASS: battery startup/wrap, 16380 conversion points, averaging, HAL errors/cleanup, saturation, output preservation
+PASS: CAN frames, TX completion/busy/deadline/abort/reuse, RX ordering/overflow/wrap, PRIMASK, errors/bus-off recovery
+PASS: CAN init failure/cleanup
+PASS: CAN init failure/cleanup
+PASS: CAN init failure/cleanup
+PASS: F407 CAN adapter, shared routing, independent ESP32 probe, business queue/drop/wrap, RX budget, tick wrap, local busy/bus-off
+PASS: shared CAN codec, three-node routing, host absent/unplug/rejoin, independent peers, bounded retry/timeout, reply matching, tick wrap
+PASS: ultrasonic CRC/vectors, strict decode, short frames, fragmentation, noise/resync
+PASS: RS485 TC/direction, queue/overflow, HAL recovery, gate, five devices, timeout/stale/reconnect/wrap
+PASS: PWM 5+2 routing, disabled boot, limits, preload, independent timeout, recovery, wrap, emergency
+PASS: reject incompatible timer clock
+PASS: reject incompatible timer prescaler
+PASS: reject incompatible timer period
+PASS: reject incompatible timer polarity
+PASS: reject incompatible timer preload
+PASS: reject incompatible timer mode
+PASS: reject incompatible timer counter
+PASS: reject incompatible timer slave
+PASS: reject incompatible timer repetition
+PASS: APB timer x2 clock
+PASS: PWM emergency before timer init
+PASS: PWM HAL start failure at 1
+PASS: PWM HAL start failure at 2
+PASS: PWM HAL start failure at 3
+PASS: PWM HAL start failure at 4
+PASS: PWM HAL start failure at 5
+PASS: PWM HAL start failure at 6
+PASS: PWM HAL start failure at 7
+
+EIDE 完整构建：
+Succeed.
+
+Builder log:
+
+[ INFO ] start building at 2026-12-08 17:27:36
+
+[ TOOL ] arm-none-eabi-gcc.exe (GNU Arm Embedded Toolchain 10.3-2021.10) 10.3.1 20210824 (release)
+
+[ INFO ] file statistics (rebuild mode)
+
++---------+-----------+-----------+---------------+--------+
+| C Files | Cpp Files | Asm Files | Lib/Obj Files | Totals |
++---------+-----------+-----------+---------------+--------+
+| 43      | 0         | 1         | 0             | 44     |
++---------+-----------+-----------+---------------+--------+
+
+[ INFO ] start compiling (jobs: 16) ...
+
+>> [  2%] CC 'BSP/Src/bsp_rs485.c'
+>> [  4%] CC 'BSP/Src/bsp_board.c'
+>> [  6%] CC 'App/Src/app_can_comm.c'
+>> [  9%] CC 'BSP/Src/bsp_ultrasonic_protocol.c'
+>> [ 11%] CC 'BSP/Src/bsp_servo.c'
+>> [ 13%] CC '../common/can_protocol.c'
+>> [ 15%] CC 'BSP/Src/bsp_led.c'
+>> [ 18%] CC 'BSP/Src/bsp_diagnostics.c'
+>> [ 20%] CC 'BSP/Src/bsp_can.c'
+>> [ 22%] CC 'BSP/Src/bsp_thruster.c'
+>> [ 25%] CC '../common/can_link.c'
+>> [ 27%] CC 'App/Src/app_bringup.c'
+>> [ 29%] CC 'BSP/Src/bsp_ultrasonic.c'
+>> [ 31%] CC 'Core/Src/adc.c'
+>> [ 34%] CC 'BSP/Src/bsp_pwm.c'
+>> [ 36%] CC 'BSP/Src/bsp_battery.c'
+>> [ 38%] CC 'Core/Src/stm32f4xx_hal_msp.c'
+>> [ 40%] CC 'Core/Src/gpio.c'
+>> [ 43%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_dma_ex.c'
+>> [ 45%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_can.c'
+>> [ 47%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_adc_ex.c'
+>> [ 50%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_pwr.c'
+>> [ 52%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_flash.c'
+>> [ 54%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_cortex.c'
+>> [ 56%] CC 'Core/Src/usart.c'
+>> [ 59%] CC 'Core/Src/can.c'
+>> [ 61%] CC 'Core/Src/stm32f4xx_it.c'
+>> [ 63%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_flash_ramfunc.c'
+>> [ 65%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_dma.c'
+>> [ 68%] CC 'Core/Src/main.c'
+>> [ 70%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_adc.c'
+>> [ 72%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal.c'
+>> [ 75%] CC 'Core/Src/system_stm32f4xx.c'
+>> [ 77%] CC 'Core/Src/tim.c'
+>> [ 79%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_exti.c'
+>> [ 81%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_gpio.c'
+>> [ 84%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_flash_ex.c'
+>> [ 86%] AS 'Startup/startup_stm32f407xx.s'
+>> [ 88%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_pwr_ex.c'
+>> [ 90%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_rcc.c'
+>> [ 93%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_rcc_ex.c'
+>> [ 95%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_tim_ex.c'
+>> [ 97%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_uart.c'
+>> [100%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_tim.c'
+
+[ INFO ] start linking ...
+
+Memory region         Used Size  Region Size  %age Used
+           FLASH:       23704 B       512 KB      4.52%
+             RAM:        8392 B       128 KB      6.40%
+
+
+[ INFO ] start outputting files ...
+
+>> output hex file		[done]
+
+file path: "build/Debug/f407_bringup.hex"
+
+>> output bin file		[done]
+
+file path: "build/Debug/f407_bringup.bin"
+
+[ DONE ] build successfully !, elapsed time 0:0:3
+
+
+0 错误、0 警告。
+BIN SHA256: 60400b4a488a4ec66221766dc7de2fa593109deaed6d17cc0319a419995153a0

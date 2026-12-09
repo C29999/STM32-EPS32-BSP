@@ -20,6 +20,8 @@
 #include "main.h"
 #include "adc.h"
 #include "can.h"
+#include "tim.h"
+#include "usart.h"
 #include "gpio.h"
 
 /* Private includes ----------------------------------------------------------*/
@@ -74,7 +76,7 @@ int main(void)
 
   /* USER CODE BEGIN 1 */
   /* main：无参数，正常运行不返回。
-   * 初始化顺序：复位记录 → HAL → 时钟 → GPIO → ADC1 → CAN1 → BSP → App。
+   * 初始化顺序：复位记录 → HAL → 时钟 → GPIO → ADC1 → CAN1 → USART3 → TIM1/3/9 → BSP → App。
    * 此处在 HAL_Init 之前保存并清除 RCC 复位标志。
    */
   bsp_diagnostics_boot_begin();
@@ -101,6 +103,10 @@ int main(void)
   MX_GPIO_Init();
   MX_ADC1_Init();
   MX_CAN1_Init();
+  MX_USART3_UART_Init();
+  MX_TIM1_Init();
+  MX_TIM3_Init();
+  MX_TIM9_Init();
   /* USER CODE BEGIN 2 */
   bsp_board_init();
   bsp_diagnostics_set_stage(BSP_BOOT_BOARD_READY);

@@ -1,0 +1,115 @@
+日期：2026-12-08（Asia/Shanghai）
+范围：STM32F407 五路共享 RS485 超声波 BSP；没有实板、没有烧录、未提交或推送。
+
+运行位置：Firmware/dual_mcu_board/f407_eide
+主机入口：
+& '.\tests\run_host_tests.ps1' -Compiler 'D:\msys64\mingw64\bin\gcc.exe'
+编译参数：-std=c11 -Wall -Wextra -Werror -O2
+本次主机测试的实际输出：
+PASS: board/LED, heartbeat, tick/count wrap, restart, diagnostics, battery scheduling/stale data
+PASS: battery startup/wrap, 16380 conversion points, averaging, HAL errors/cleanup, saturation, output preservation
+PASS: CAN frames, TX completion/busy/deadline/abort/reuse, RX ordering/overflow/wrap, PRIMASK, errors/bus-off recovery
+PASS: CAN init failure/cleanup
+PASS: CAN init failure/cleanup
+PASS: CAN init failure/cleanup
+PASS: F407 CAN adapter, shared routing, independent ESP32 probe, business queue/drop/wrap, RX budget, tick wrap, local busy/bus-off
+PASS: shared CAN codec, three-node routing, host absent/unplug/rejoin, independent peers, bounded retry/timeout, reply matching, tick wrap
+PASS: ultrasonic CRC/vectors, strict decode, short frames, fragmentation, noise/resync
+PASS: RS485 TC/direction, queue/overflow, HAL recovery, gate, five devices, timeout/stale/reconnect/wrap
+
+
+CubeMX：
+& '.\tools\generate_cubemx.ps1' -CubeMxDirectory 'D:\Users\10503\AppData\Local\Programs\STM32CubeMX'
+结果：Core 已更新，USER CODE 检查通过。
+留存目录：f407_eide/build/cubemx/20261208-151811-57f188a4/
+备份：before/Core、before/f407_bringup.ioc
+日志：cubemx.log
+生成差异：USART3/PD8/PD9/PD10、UART使能和中断；原时钟、ADC1、CAN1配置未变。
+新UART回调位于usart.c的USER CODE 1，include位于USER CODE 0，均通过保留检查。
+
+EIDE：UID 5aa7e7b6d8e64137b8f935a876baf793，Debug，MCP reload后完整rebuild。
+最终源码构建原始返回如下；37 C + 1汇编，无warning/error诊断。
+FLASH 19260 B / 512 KiB；RAM 7808 B / 128 KiB（链接器报告，非运行时栈峰值）。
+Succeed.
+
+Builder log:
+
+[ INFO ] start building at 2026-12-08 15:30:56
+
+[ TOOL ] arm-none-eabi-gcc.exe (GNU Arm Embedded Toolchain 10.3-2021.10) 10.3.1 20210824 (release)
+
+[ INFO ] file statistics (rebuild mode)
+
++---------+-----------+-----------+---------------+--------+
+| C Files | Cpp Files | Asm Files | Lib/Obj Files | Totals |
++---------+-----------+-----------+---------------+--------+
+| 37      | 0         | 1         | 0             | 38     |
++---------+-----------+-----------+---------------+--------+
+
+[ INFO ] start compiling (jobs: 16) ...
+
+>> [  2%] CC 'Core/Src/main.c'
+>> [  5%] CC '../common/can_protocol.c'
+>> [  7%] CC 'BSP/Src/bsp_battery.c'
+>> [ 10%] CC 'App/Src/app_bringup.c'
+>> [ 13%] CC 'Core/Src/adc.c'
+>> [ 15%] CC 'BSP/Src/bsp_diagnostics.c'
+>> [ 18%] CC '../common/can_link.c'
+>> [ 21%] CC 'Core/Src/gpio.c'
+>> [ 23%] CC 'BSP/Src/bsp_board.c'
+>> [ 26%] CC 'BSP/Src/bsp_led.c'
+>> [ 28%] CC 'App/Src/app_can_comm.c'
+>> [ 31%] CC 'BSP/Src/bsp_rs485.c'
+>> [ 34%] CC 'Core/Src/stm32f4xx_it.c'
+>> [ 36%] CC 'Core/Src/system_stm32f4xx.c'
+>> [ 39%] CC 'Core/Src/can.c'
+>> [ 42%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal.c'
+>> [ 44%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_adc_ex.c'
+>> [ 47%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_adc.c'
+>> [ 50%] CC 'BSP/Src/bsp_ultrasonic.c'
+>> [ 52%] CC 'BSP/Src/bsp_ultrasonic_protocol.c'
+>> [ 55%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_cortex.c'
+>> [ 57%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_flash_ex.c'
+>> [ 60%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_flash.c'
+>> [ 63%] CC 'BSP/Src/bsp_can.c'
+>> [ 65%] CC 'Core/Src/usart.c'
+>> [ 68%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_flash_ramfunc.c'
+>> [ 71%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_exti.c'
+>> [ 73%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_dma.c'
+>> [ 76%] CC 'Core/Src/stm32f4xx_hal_msp.c'
+>> [ 78%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_can.c'
+>> [ 81%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_gpio.c'
+>> [ 84%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_dma_ex.c'
+>> [ 86%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_pwr_ex.c'
+>> [ 89%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_pwr.c'
+>> [ 92%] AS 'Startup/startup_stm32f407xx.s'
+>> [ 94%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_rcc_ex.c'
+>> [ 97%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_rcc.c'
+>> [100%] CC 'Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_uart.c'
+
+[ INFO ] start linking ...
+
+Memory region         Used Size  Region Size  %age Used
+           FLASH:       19260 B       512 KB      3.67%
+             RAM:        7808 B       128 KB      5.96%
+
+
+[ INFO ] start outputting files ...
+
+>> output hex file		[done]
+
+file path: "build/Debug/f407_bringup.hex"
+
+>> output bin file		[done]
+
+file path: "build/Debug/f407_bringup.bin"
+
+[ DONE ] build successfully !, elapsed time 0:0:2
+
+验证边界：
+主机使用HAL替身注入RX/TC/错误，不模拟真实位时序、NVIC延迟或传感器声学行为。
+固定HAL源码确认IT完成回调来自TC；实际DE与停止位波形仍需上板测量。
+新增长期静默回归曾复现半周期历史时间戳导致封锁发送，修正为静默到期锁存后通过。
+默认仅接收，五槽disabled，protocol_confirmed=false，App无start调用。
+补充回归：TC和响应在发送中状态快照之后到达时，保留接收队列到下一轮确认TC后解析；测试通过。
+

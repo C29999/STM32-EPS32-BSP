@@ -10,9 +10,9 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-static bool s_initialized;
-static bool s_settled;
-static uint32_t s_init_ms;
+static bool s_initialized; /* 区分从未初始化与初始化后尚在等待的情况。 */
+static bool s_settled;     /* 软件等待完成后锁存；不表示硬件使能信号已经被检测。 */
+static uint32_t s_init_ms; /* 最近一次 init 的 HAL tick，重复初始化会重新开始等待。 */
 
 /** 校验参考电压参数；返回 true 表示处于本接口接受的毫伏范围。 */
 static bool battery_reference_valid(uint32_t reference_mv)
@@ -75,6 +75,7 @@ bsp_battery_status_t bsp_battery_read_raw(uint16_t *raw)
         /* 未取得 ADC 时不调用 Stop，尤其不能停止另一个占用者的转换。 */
         return battery_hal_status(hal_status);
     }
+    /* Start 成功后本次读取负责 Stop；轮询依赖 HAL tick，不能在关中断时调用。 */
     hal_status = HAL_ADC_PollForConversion(&hadc1, BSP_BATTERY_ADC_TIMEOUT_MS);
     if (hal_status != HAL_OK) {
         stop_status = HAL_ADC_Stop(&hadc1);
@@ -90,6 +91,7 @@ bsp_battery_status_t bsp_battery_read_raw(uint16_t *raw)
         return BSP_BATTERY_ADC_ERROR;
     }
     if (value == BSP_BATTERY_ADC_MAX_COUNT) {
+        /* 满量程无法区分刚好到顶和输入过高，统一拒绝生成看似有效的电压值。 */
         return BSP_BATTERY_SATURATED;
     }
     *raw = (uint16_t)value;
@@ -100,7 +102,10 @@ bsp_battery_status_t bsp_battery_read_raw(uint16_t *raw)
 bsp_battery_status_t bsp_battery_convert_raw(uint16_t raw, uint32_t reference_mv,
                                            bsp_battery_sample_t *sample)
 {
-    /* K = ((Rtop + Rbottom) * (Rseries + Rload) + Rtop * Rbottom) / (Rbottom * Rload)。 */
+    /* ADC 端下拉通过串联电阻加载分压节点，不能只用 (Rtop + Rbottom) / Rbottom。
+     * K = Vbus / Vadc
+     *   = ((Rtop + Rbottom) * (Rseries + Rload) + Rtop * Rbottom) / (Rbottom * Rload)。
+     * 电阻乘积和 raw * reference_mv * gain_num 使用 64 位，避免中间结果溢出。 */
     const uint64_t top = BOARD_BATTERY_R_TOP_OHM;
     const uint64_t bottom = BOARD_BATTERY_R_BOTTOM_OHM;
     const uint64_t series = BOARD_BATTERY_R_SERIES_OHM;
@@ -120,6 +125,7 @@ bsp_battery_status_t bsp_battery_convert_raw(uint16_t raw, uint32_t reference_mv
     result.reference_mv = reference_mv;
     result.adc_mv = ((uint32_t)raw * reference_mv + BSP_BATTERY_ADC_MAX_COUNT / 2U) /
                     BSP_BATTERY_ADC_MAX_COUNT;
+    /* 母线电压直接由原始编码计算，避免把 adc_mv 的整数舍入误差再放大 K 倍。 */
     result.bus_mv = (uint32_t)(((uint64_t)raw * reference_mv * gain_num + divisor / 2U) / divisor);
     *sample = result;
     return BSP_BATTERY_OK;
@@ -141,6 +147,7 @@ bsp_battery_status_t bsp_battery_read(uint32_t reference_mv, bsp_battery_sample_
         }
         sum += raw;
     }
+    /* 加半个除数实现正数四舍五入；任一单点失败已提前返回，不发布部分平均值。 */
     raw = (uint16_t)((sum + BSP_BATTERY_AVERAGE_COUNT / 2U) / BSP_BATTERY_AVERAGE_COUNT);
     return bsp_battery_convert_raw(raw, reference_mv, sample);
 }

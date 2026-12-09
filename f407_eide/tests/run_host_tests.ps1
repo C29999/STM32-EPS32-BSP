@@ -55,6 +55,36 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'CAN三节点主机测试编译失败。' }
     & $networkExe
     if ($LASTEXITCODE -ne 0) { throw 'CAN三节点主机测试失败。' }
+    $protocolExe = Join-Path $output 'test_ultrasonic_protocol.exe'
+    & $compilerPath -std=c11 -Wall -Wextra -Werror -O2 "-I$root/BSP/Inc" `
+        "$PSScriptRoot/test_ultrasonic_protocol.c" "$root/BSP/Src/bsp_ultrasonic_protocol.c" -o $protocolExe
+    if ($LASTEXITCODE -ne 0) { throw '超声波协议测试编译失败。' }
+    & $protocolExe
+    if ($LASTEXITCODE -ne 0) { throw '超声波协议测试失败。' }
+    $ultrasonicExe = Join-Path $output 'test_ultrasonic.exe'
+    & $compilerPath -std=c11 -Wall -Wextra -Werror -O2 `
+        "-I$PSScriptRoot/stubs" "-I$root/BSP/Inc" "-I$root/Core/Inc" `
+        "$PSScriptRoot/test_ultrasonic.c" "$root/BSP/Src/bsp_rs485.c" `
+        "$root/BSP/Src/bsp_ultrasonic.c" "$root/BSP/Src/bsp_ultrasonic_protocol.c" -o $ultrasonicExe
+    if ($LASTEXITCODE -ne 0) { throw 'RS485/五路管理测试编译失败。' }
+    & $ultrasonicExe
+    if ($LASTEXITCODE -ne 0) { throw 'RS485/五路管理测试失败。' }
+    $pwmExe = Join-Path $output 'test_pwm.exe'
+    & $compilerPath -std=c11 -Wall -Wextra -Werror -O2 `
+        "-I$PSScriptRoot/stubs" "-I$root/BSP/Inc" "-I$root/Core/Inc" `
+        "$PSScriptRoot/test_pwm.c" "$root/BSP/Src/bsp_pwm.c" `
+        "$root/BSP/Src/bsp_thruster.c" "$root/BSP/Src/bsp_servo.c" -o $pwmExe
+    if ($LASTEXITCODE -ne 0) { throw 'PWM 主机测试编译失败。' }
+    & $pwmExe
+    if ($LASTEXITCODE -ne 0) { throw 'PWM 主机测试失败。' }
+    foreach ($scenario in @('clock', 'prescaler', 'period', 'polarity', 'preload', 'mode', 'counter', 'slave', 'repetition', 'apb', 'early-emergency')) {
+        & $pwmExe $scenario
+        if ($LASTEXITCODE -ne 0) { throw "PWM 场景失败：$scenario" }
+    }
+    foreach ($channel in 1..7) {
+        & $pwmExe hal $channel
+        if ($LASTEXITCODE -ne 0) { throw "PWM 第 $channel 路 HAL 启动失败路径未通过" }
+    }
 } finally {
     $env:PATH = $previousPath
 }

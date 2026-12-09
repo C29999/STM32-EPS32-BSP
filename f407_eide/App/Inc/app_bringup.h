@@ -35,10 +35,12 @@ extern volatile uint32_t g_battery_sample_count;
 void app_bringup_init(void);
 
 /**
- * @brief 执行一次bring-up：处理CAN联调，到期时翻转LED或采集电池电压。
+ * @brief 执行一次bring-up：处理CAN和超声波状态机，到期时翻转LED或采集电池电压。
  * @pre app_bringup_init 已执行；仅主循环调用，不允许并发。
  * @note 主循环应频繁调用。延迟超过周期时只翻转一次，从当前时刻重计，
- *       不补闪。无符号差可跨 tick 回绕，但两次调用间隔必须小于 2^32 ms。
+ *       不补闪。无符号差可跨 tick 回绕，两次调用间隔必须小于 2^31 ms。
+ *       本 App 不自动启动超声波轮询；启用条件见 bsp_ultrasonic.h。
+ *       每轮维护 PWM 命令超时；不自动配置或启动推进器/舵机，不以电脑心跳刷新控制期限。
  *       电池读取会有限阻塞，最坏等待见 bsp_battery.h；心跳调度不使用阻塞延时。
  *       CAN接收中断在电池采样期间继续缓存；软件队列有限，满载能力需上板验证。
  * @return 无。执行期间不调用 HAL_Delay，不允许在 ISR 中调用。

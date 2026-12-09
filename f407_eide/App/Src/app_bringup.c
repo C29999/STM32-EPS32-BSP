@@ -2,6 +2,8 @@
 #include "bsp_board.h"
 #include "bsp_led.h"
 #include "app_can_comm.h"
+#include "bsp_ultrasonic.h"
+#include "bsp_pwm.h"
 
 volatile uint32_t g_heartbeat_count;
 volatile bsp_battery_status_t g_battery_status;
@@ -27,8 +29,12 @@ void app_bringup_init(void)
 void app_bringup_process(void)
 {
     const uint32_t now = bsp_board_millis();
+    /* 在可能有限阻塞的电池采样之前服务输出超时；不自动启用执行器。 */
+    bsp_pwm_process();
     /* 优先消费CAN队列；电池采样期间CAN中断仍能继续缓存。 */
     app_can_comm_process();
+    /* 默认仅维护接收与恢复；确认协议并显式 start 后才进行轮询。 */
+    bsp_ultrasonic_process(now);
 
     /* 用时间差判断到期，避免 now >= deadline 在计数回绕时失效。 */
     if ((uint32_t)(now - s_last_heartbeat_ms) >= APP_HEARTBEAT_INTERVAL_MS) {

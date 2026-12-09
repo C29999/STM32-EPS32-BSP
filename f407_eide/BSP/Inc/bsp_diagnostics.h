@@ -8,10 +8,12 @@
  *   2. bsp_diagnostics_boot_begin 保存 RCC 复位状态后清除硬件复位标志，记录启动初始阶段。
  *   3. bsp_diagnostics_set_stage 记录最后完成的初始化步骤，帮助定位启动过程中停止的位置。
  *   4. bsp_fault_stop 保存故障类别、异常编号及 SCB 故障寄存器，关闭可屏蔽中断并停机等待调试。
+ *      停机前调用 bsp_pwm_emergency_stop，将已经就绪的七路 PWM 立即归零并锁存。
  *   5. bsp_assert_failed 记录 HAL 参数断言的文件名和行号，再进入故障停机。
  *
  * 依赖关系：
  *   接口实现在 bsp_diagnostics.c 中，依赖 STM32 HAL 的 RCC 定义及 CMSIS 的内核寄存器接口。
+ *   依赖 bsp_pwm 的无等待故障入口；PWM 初始化前不访问定时器寄存器。
  *   诊断快照位于 RAM，要求 C 运行时已完成 BSS 清零；故障记录不依赖 GPIO、HAL tick 或串口。
  *
  * 使用方法：
@@ -67,18 +69,18 @@ typedef enum {
  * 严重的栈、RAM 或总线损坏可能阻止快照完成，需同时检查调试器寄存器。
  */
 typedef struct {
-    bsp_boot_stage_t boot_stage;
-    bsp_fault_code_t fault_code;
-    uint32_t reset_csr;
-    uint32_t exception_number;
-    uint32_t cfsr;
-    uint32_t hfsr;
-    uint32_t dfsr;
-    uint32_t afsr;
-    uint32_t mmfar;
-    uint32_t bfar;
-    const char *assert_file;
-    uint32_t assert_line;
+    bsp_boot_stage_t boot_stage; /* 最后完成的启动检查点，停机时保留。 */
+    bsp_fault_code_t fault_code; /* 进入统一停机入口时传入的故障类别。 */
+    uint32_t reset_csr;          /* 启动时、清复位标志之前的 RCC->CSR。 */
+    uint32_t exception_number;   /* 故障入口读取的 IPSR；0 表示线程上下文。 */
+    uint32_t cfsr;               /* 可配置故障状态：存储器管理、总线和用法故障。 */
+    uint32_t hfsr;               /* HardFault 状态，配合 cfsr 判断升级的故障。 */
+    uint32_t dfsr;               /* 调试故障状态快照。 */
+    uint32_t afsr;               /* 辅助故障状态快照。 */
+    uint32_t mmfar;              /* 存储器管理故障地址，须同时检查 cfsr 有效位。 */
+    uint32_t bfar;               /* 总线故障地址，须同时检查 cfsr 有效位。 */
+    const char *assert_file;     /* 断言文件名指针；未记录断言时为 NULL。 */
+    uint32_t assert_line;        /* 与 assert_file 对应的源文件行号。 */
 } bsp_diagnostics_t;
 
 extern volatile bsp_diagnostics_t g_bsp_diagnostics;
@@ -98,7 +100,7 @@ void bsp_diagnostics_boot_begin(void);
 void bsp_diagnostics_set_stage(bsp_boot_stage_t stage);
 
 /**
- * @brief 关闭可屏蔽中断，保存故障寄存器并停机，等待调试器。
+ * @brief 关闭可屏蔽中断、紧急关闭已就绪 PWM，保存故障寄存器并停机，等待调试器。
  * @param code 故障类别。
  * @return 不返回；保留 boot_stage，便于定位初始化中断点。
  * @note 可从错误入口或异常入口调用，不依赖 GPIO、HAL tick 或串口。
