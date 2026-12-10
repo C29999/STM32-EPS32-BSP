@@ -40,22 +40,55 @@ typedef struct {
     size_t length; /* 窗口长度，不超过数组容量。 */
 } bsp_ultrasonic_stream_t;
 
-/** 功能：计算 CRC；参数：data/length 为可读区，空指针仅允许 length=0。
- * 返回：CRC（不含线路字节序转换），非法指针返回 0；前提：区间有效。纯函数，无阻塞，可重入。 */
+/**
+ * @brief 计算 CRC16/Modbus 数值，不转换成线路字节序。
+ * @param data 至少 length 字节的可读区；仅 length=0 时允许为空。
+ * @param length 输入字节数，不包含将要追加的 CRC。
+ * @return CRC 数值；空输入返回初值 0xFFFF，非法空指针返回 0。
+ * @note 无 HAL 依赖、无等待、可重入；0 也可能是合法 CRC，不能把返回值当参数校验状态。
+ */
 uint16_t bsp_ultrasonic_crc16(const uint8_t *data, size_t length);
-/** 功能：编码 03/单寄存器请求；参数：地址 1..247、寄存器、输出区/容量。
- * 返回：成功 8，非法参数 0；前提：输出区可写。无阻塞，可重入，不发送数据。 */
+/**
+ * @brief 编码功能 0x03、数量为一个寄存器的单播读取请求。
+ * @param address 从站地址，范围 1..247；不接受广播地址 0。
+ * @param reg 16 位寄存器地址，按高字节在前写入。
+ * @param out 非空可写区，成功写入 8 字节，失败不改写。
+ * @param capacity out 的可写容量，至少 BSP_ULTRASONIC_REQUEST_SIZE。
+ * @return 成功为 8，参数非法为 0；CRC 按低字节在前追加。
+ * @note 可重入，只编码不发送，不检查实际探头是否支持该寄存器。
+ */
 size_t bsp_ultrasonic_encode_read(uint8_t address, uint16_t reg, uint8_t *out, size_t capacity);
-/** 功能：严格检查完整响应；参数：实际帧/长度、预期地址、输出结果。
- * 返回：具体校验结果；仅 OK/EXCEPTION 写结果；前提：输入可读、输出可写。无阻塞，可重入。 */
+/**
+ * @brief 校验一帧完整响应的长度、地址、功能码、字节数和 CRC。
+ * @param frame 非空可读帧；正常 0x03 响应为 7 字节，0x83 异常响应为 5 字节。
+ * @param length 实际帧长，不能包含下一帧或额外填充字节。
+ * @param address 预期从站地址，范围 1..247。
+ * @param reply 非空输出；仅 OK/EXCEPTION 写入，其余结果保持原值。
+ * @return OK、EXCEPTION 或相应参数/校验错误；本接口不返回 MORE。
+ * @note 正常响应将 exception_code 清零；异常响应将 distance 清零但不产生有效距离。
+ *       无等待、可重入；距离单位与特殊值语义仍由实际设备协议决定。
+ */
 bsp_ultrasonic_protocol_status_t bsp_ultrasonic_decode(const uint8_t *frame, size_t length,
                                                      uint8_t address, bsp_ultrasonic_reply_t *reply);
-/** 功能：清解析窗口；参数：stream 实例；返回：无；前提：非空，同一实例无并发访问。
- * 无阻塞；应在事务开始、帧间断开或超时时由主循环调用。 */
+/**
+ * @brief 丢弃流解析器中已有的有效字节窗口。
+ * @param stream 调用方持有的解析器实例；空指针时无操作。
+ * @pre 同一实例不能并发访问；首次 feed 前必须 reset。
+ * @return 无；仅清有效长度，不擦除 bytes 数组内容。
+ * @note 在新事务开始、帧间断开或事务超时时调用，不访问串口或修改 reply。
+ */
 void bsp_ultrasonic_stream_reset(bsp_ultrasonic_stream_t *stream);
-/** 功能：输入一个字节并寻找完整响应；参数：实例、字节、预期地址、输出结果。
- * 返回：MORE、完整帧或校验错误；错误后继续滑动寻找下一帧。
- * 前提：已 reset，同一主循环独占实例；无阻塞。错误地址的完整合法帧不会成为有效距离。 */
+/**
+ * @brief 向有限滑动窗口输入一个字节，尝试识别以该字节结尾的正常或异常响应。
+ * @param stream 非空、已 reset 的解析器实例，状态保留到下次 feed。
+ * @param byte 新到达的一个字节；到达时序和超时由上层管理。
+ * @param address 当前事务预期的从站地址，范围 1..247。
+ * @param reply 非空输出；仅 OK/EXCEPTION 写入，其余结果保持原值。
+ * @pre 同一主循环独占该实例；一笔事务内不切换预期地址。
+ * @return MORE 表示尚无完整候选帧；OK/EXCEPTION 表示完整响应；其余为参数或校验错误。
+ * @note 成功或设备异常时清空窗口，坏候选帧保留窗口供后续字节重新同步。
+ *       MORE 也可能是噪声，不能因此延长事务期限；无等待，不发起重试。
+ */
 bsp_ultrasonic_protocol_status_t bsp_ultrasonic_stream_feed(bsp_ultrasonic_stream_t *stream,
                                                           uint8_t byte, uint8_t address,
                                                           bsp_ultrasonic_reply_t *reply);

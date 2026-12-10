@@ -84,27 +84,34 @@ typedef struct {
 bsp_pwm_status_t bsp_pwm_init(void);
 /**
  * @brief 在未配置或停止状态保存设备参数。
- * @param channel 板级通道。@param config 完整配置，非空且 device_confirmed=true。
+ * @param channel BSP_PWM_THRUSTER_1..BSP_PWM_SERVO_2，不得传入 CHANNEL_COUNT。
+ * @param config 完整配置，非空且 device_confirmed=true；成功复制后可复用调用方缓冲区。
  * @return OK、BAD_ARGUMENT、NOT_CONFIRMED、OUT_OF_RANGE、HW_CONFIG、BAD_STATE 或初始化/故障状态。
  * @pre init 成功；仅主循环调用，不允许并发。失败不修改已有配置；不产生脉冲。
+ * @note 成功会清零该路命令/超时统计；UNCONFIGURED 和 STOPPED 均可配置。
  */
 bsp_pwm_status_t bsp_pwm_configure(bsp_pwm_channel_t channel, const bsp_pwm_config_t *config);
 /**
  * @brief 从 STOPPED 状态提交已确认的安全启动脉宽并开始超时计时。
- * @param channel 已 configure 的通道。@return OK 或参数/初始化/状态错误。
+ * @param channel 已 configure 且处于 STOPPED 的通道。
+ * @return OK 或参数/初始化/状态错误；已经 ACTIVE 的通道重复 start 返回 BAD_STATE。
  * @pre 仅主循环；不会等待电调解锁或校准，不代表设备已经准备运行。
  */
 bsp_pwm_status_t bsp_pwm_start(bsp_pwm_channel_t channel);
 /**
  * @brief 提交合法脉宽并刷新该路命令时间，恒定目标也需定期提交。
- * @param channel ACTIVE 通道。@param pulse_us 含端点的配置范围内微秒数。
+ * @param channel ACTIVE 通道。
+ * @param pulse_us 含端点的配置范围内微秒数，不是占空比百分比。
  * @return OK、OUT_OF_RANGE、TIMED_OUT 或参数/初始化/状态错误。
  * @pre 仅主循环；无等待。已到期限时先锁存超时，拒绝用迟到命令自动恢复。
+ * @note 检查超时先于检查脉宽；即使本次脉宽越界，到期时仍会执行失联策略并返回 TIMED_OUT。
+ *       其他参数/状态错误不刷新命令期限，不能用失败调用给输出续期。
  */
 bsp_pwm_status_t bsp_pwm_set_pulse_us(bsp_pwm_channel_t channel, uint32_t pulse_us);
 /**
  * @brief 提交零脉宽并进入 STOPPED，可解除普通超时锁存；下一次更新事件生效。
- * @param channel 通道；尚未配置的通道仍保持 UNCONFIGURED。@return OK 或参数/初始化/故障错误。
+ * @param channel 通道；尚未配置的通道仍保持 UNCONFIGURED。
+ * @return OK 或参数/初始化/故障错误；STOPPED 上重复调用仍保持零脉宽。
  * @pre 仅主循环；不改变其他通道。不能解除紧急故障锁存。
  */
 bsp_pwm_status_t bsp_pwm_stop(bsp_pwm_channel_t channel);
@@ -116,7 +123,8 @@ bsp_pwm_status_t bsp_pwm_stop(bsp_pwm_channel_t channel);
 void bsp_pwm_process(void);
 /**
  * @brief 复制通道状态，失败时参数有效的快照仍可用于观察初始化/故障结果。
- * @param channel 通道。@param snapshot 非空输出指针。
+ * @param channel 合法的板级通道。
+ * @param snapshot 非空输出；BAD_ARGUMENT 时不写入，其余状态均复制当前诊断快照。
  * @return OK 或 BAD_ARGUMENT/NOT_READY/初始化错误/FAULT。
  * @pre 仅主循环；短临界区复制，不进行时序服务，超时状态须由 process/set 更新。
  */

@@ -16,8 +16,7 @@ void bsp_led_init(void)
 void bsp_led_set(bool on)
 {
     /* 在这一层完成逻辑亮灭与板级有效电平之间的转换。 */
-    HAL_GPIO_WritePin(BOARD_LED_GPIO_PORT, BOARD_LED_GPIO_PIN,
-                      on ? BOARD_LED_ON_STATE : BOARD_LED_OFF_STATE);
+    HAL_GPIO_WritePin(BOARD_LED_GPIO_PORT, BOARD_LED_GPIO_PIN,on ? BOARD_LED_ON_STATE : BOARD_LED_OFF_STATE);
 }
 
 /** 根据 GPIO 当前输出翻转；调用方需保证没有其他上下文同时修改该引脚。 */

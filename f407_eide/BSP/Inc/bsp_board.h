@@ -58,6 +58,8 @@ extern volatile bsp_rs485_status_t g_rs485_init_status;
  * @brief 刷新时钟、关闭 LED、初始化零脉宽 PWM、电池/CAN/RS485 和默认停止的超声波管理器。
  * @pre HAL、时钟、GPIO、ADC1、CAN1、USART3、TIM1/3/9 的 CubeMX 初始化已完成。
  * @note 仅 main 初始化阶段调用，不允许 ISR 或并发调用；不等待探头、不发送超声波请求。
+ *       不把本接口作为统一重启服务：重复调用会重置电池等待及 RS485/超声波状态，
+ *       而已成功启动的 CAN/PWM 保留原状态。运行中恢复须遵循各模块自己的接口约定。
  * @return 无。
  */
 void bsp_board_init(void);

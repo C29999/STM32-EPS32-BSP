@@ -14,13 +14,33 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-/** @brief FIFO0 消息回调入口；hcan 为 HAL 提供的句柄。无返回值。 */
+/**
+ * @brief 将 FIFO0 中的有效帧搬入软件队列，单次最多处理三个硬件 FIFO 条目。
+ * @param hcan HAL 回调提供的句柄；仅接受 &hcan1，空指针或其他句柄被忽略。
+ * @pre 仅由 HAL_CAN_RxFifo0MsgPendingCallback 转发；BSP 成功启动后才处理。
+ * @return 无；队列满时丢弃新帧并增加 rx_dropped，不覆盖队列中已有帧。
+ */
 void bsp_can_on_rx_pending(CAN_HandleTypeDef *hcan);
-/** @brief 任一邮箱发送成功回调入口；只统计本板 CAN1。无返回值。 */
+/**
+ * @brief 统计任一发送邮箱的 TXOK 完成事件。
+ * @param hcan HAL 回调提供的 &hcan1；其他句柄或未启动状态被忽略。
+ * @pre 仅由三个 HAL_CAN_TxMailbox*CompleteCallback 转发，不能手工模拟完成事件。
+ * @return 无；增加 tx_completed，邮箱跟踪由主循环 process 按硬件状态清理。
+ */
 void bsp_can_on_tx_complete(CAN_HandleTypeDef *hcan);
-/** @brief 任一邮箱取消完成回调入口。无返回值。 */
+/**
+ * @brief 统计任一发送邮箱实际完成的取消事件。
+ * @param hcan HAL 回调提供的 &hcan1；其他句柄或未启动状态被忽略。
+ * @pre 仅由三个 HAL_CAN_TxMailbox*AbortCallback 转发。
+ * @return 无；增加 tx_aborted，不表示发生了新的取消请求。
+ */
 void bsp_can_on_tx_abort(CAN_HandleTypeDef *hcan);
-/** @brief 读取、累计并清除 HAL 软件错误码；不清除硬件 BOFF。无返回值。 */
+/**
+ * @brief 累计 FIFO 溢出、邮箱错误和 HAL 软件错误位，再清除已消费的软件错误码。
+ * @param hcan HAL 回调提供的 &hcan1；其他句柄或未启动状态被忽略。
+ * @pre 仅由 HAL_CAN_ErrorCallback 转发，不在此处理业务重发。
+ * @return 无；不清除硬件 BOFF，不重新初始化 CAN。
+ */
 void bsp_can_on_error(CAN_HandleTypeDef *hcan);
 #ifdef __cplusplus
 }

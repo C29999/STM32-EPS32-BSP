@@ -77,6 +77,7 @@ typedef struct {
 #define CAN_IT_BUSOFF 0x400U
 #define CAN_IT_LAST_ERROR_CODE 0x800U
 #define CAN_IT_ERROR 0x8000U
+#define HAL_UART_ERROR_NONE 0U
 #define HAL_CAN_ERROR_NONE 0U
 #define HAL_CAN_ERROR_BOF 4U
 #define HAL_CAN_ERROR_ACK 0x20U
@@ -93,6 +94,7 @@ void test_set_primask(uint32_t value);
 #define __get_PRIMASK() test_get_primask()
 #define __set_PRIMASK(value) test_set_primask(value)
 HAL_StatusTypeDef HAL_CAN_ConfigFilter(CAN_HandleTypeDef *hcan, const CAN_FilterTypeDef *filter);
+HAL_StatusTypeDef HAL_CAN_Init(CAN_HandleTypeDef *hcan);
 HAL_StatusTypeDef HAL_CAN_Start(CAN_HandleTypeDef *hcan);
 HAL_StatusTypeDef HAL_CAN_Stop(CAN_HandleTypeDef *hcan);
 HAL_StatusTypeDef HAL_CAN_ActivateNotification(CAN_HandleTypeDef *hcan, uint32_t notifications);

@@ -15,6 +15,8 @@ static volatile uint32_t s_head;  /* 中断下一次入队的位置。 */
 static volatile uint32_t s_tail;  /* 主循环下一次出队的位置。 */
 static volatile uint32_t s_count; /* 已缓存帧数；中断增加、主循环在临界区内减少。 */
 static volatile bool s_started;
+static bool s_retry_pending;
+static uint32_t s_start_failed_ms;
 static volatile bsp_can_stats_t s_stats;
 static uint32_t s_tx_started_ms[3]; /* 各硬件邮箱最近一次提交的 tick。 */
 static uint32_t s_tx_tracked;       /* 位 0..2：主循环仍需检查的邮箱。 */
@@ -44,19 +46,15 @@ static void can_save_error(void)
     (void)HAL_CAN_ResetError(&hcan1);
 }
 
-/** 初始化队列、过滤器与通知；成功后重复调用保持已有队列和统计。 */
-bsp_can_status_t bsp_can_init(void)
+/* 使用 CubeMX 已配置的控制器；通知开启后回调即可开始收帧。 */
+static bool can_start(void)
 {
     CAN_FilterTypeDef filter = {0};
-    if (s_started) {
-        return BSP_CAN_OK;
+    /* Start 超时会使 HAL 进入 ERROR。重试时沿用原参数重新进入初始化模式。 */
+    if (s_retry_pending && HAL_CAN_Init(&hcan1) != HAL_OK) {
+        can_save_error();
+        return false;
     }
-    s_head = 0U;
-    s_tail = 0U;
-    s_count = 0U;
-    s_stats = (bsp_can_stats_t){0};
-    s_tx_tracked = 0U;
-    s_tx_cancelling = 0U;
     filter.FilterBank = 0U;
     filter.FilterMode = CAN_FILTERMODE_IDMASK;
     filter.FilterScale = CAN_FILTERSCALE_32BIT;
@@ -66,7 +64,7 @@ bsp_can_status_t bsp_can_init(void)
     /* ID 和 mask 均为0，接收所有标准/扩展、数据/远程帧。 */
     if (HAL_CAN_ConfigFilter(&hcan1, &filter) != HAL_OK || HAL_CAN_Start(&hcan1) != HAL_OK) {
         can_save_error();
-        return BSP_CAN_HAL_ERROR;
+        return false;
     }
     /* 先标记已启动，使通知开启后立即到来的 HAL 回调能够处理；通知失败则回滚。 */
     s_started = true;
@@ -76,17 +74,36 @@ bsp_can_status_t bsp_can_init(void)
             CAN_IT_LAST_ERROR_CODE) != HAL_OK) {
         s_started = false;
         can_save_error();
-        (void)HAL_CAN_Stop(&hcan1);
-        return BSP_CAN_HAL_ERROR;
+        if (HAL_CAN_Stop(&hcan1) != HAL_OK) {
+            can_save_error();
+        }
+        return false;
     }
-    return BSP_CAN_OK;
+    return true;
+}
+
+/** 首次启动及失败重试共用入口，保留历史错误与启动后收到的帧。 */
+bsp_can_status_t bsp_can_init(void)
+{
+    if (s_started || can_start()) {
+        s_retry_pending = false;
+        return BSP_CAN_OK;
+    }
+    s_start_failed_ms = HAL_GetTick();
+    s_retry_pending = true;
+    return BSP_CAN_HAL_ERROR;
 }
 
 /** 检查有限的三个邮箱；超时只发起异步取消，不在主循环等待 ACK 或取消完成。 */
 void bsp_can_process(void)
 {
-    if (!s_started) return;
     uint32_t now = HAL_GetTick();
+    if (!s_started) {
+        if (s_retry_pending && (uint32_t)(now - s_start_failed_ms) >= BSP_CAN_START_RETRY_MS) {
+            (void)bsp_can_init();
+        }
+        return;
+    }
     uint32_t saved = can_lock();
     for (uint32_t i = 0U; i < 3U; ++i) {
         uint32_t mailbox = 1UL << i; /* HAL的CAN_TX_MAILBOX0/1/2分别为1/2/4。 */

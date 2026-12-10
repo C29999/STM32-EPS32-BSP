@@ -47,24 +47,58 @@ typedef struct {
     uint32_t uart_errors, last_uart_error, rx_overflows, tx_timeouts, recovery_count;
 } bsp_rs485_stats_t;
 
-/** 功能：建立接收状态；参数：无；返回：OK 或 NOT_READY；前提：CubeMX USART3/GPIO 初始化完成。
- * 仅主循环初始化阶段调用；无等待，无协议命令；失败后 process 会重试接收。 */
+/**
+ * @brief 清空软件队列和统计，中止旧 HAL 传输并建立单字节中断接收。
+ * @pre CubeMX USART3/GPIO 初始化完成；仅主循环初始化阶段调用。
+ * @return OK 或 NOT_READY；失败保留 RECOVERING，由后续 process 重试。
+ * @note 重复调用同样会清空队列和统计并中止传输，不是无操作；不要用于每轮轮询。
+ *       不等待串口数据，不发送探头命令。使用超声波管理器时不要单独重置底层统计。
+ */
 bsp_rs485_status_t bsp_rs485_init(void);
-/** 功能：推进超时和接收恢复；参数：now 为 1 ms tick；返回：无。
- * 前提：已 init，仅主循环频繁调用，调度间隔 <2^31 ms；不等待串口。无 DMA 时 Abort 不等待传输。 */
+/**
+ * @brief 推进发送超时、接收恢复和帧间静默判断。
+ * @param now 与 HAL_GetTick 同源的本轮毫秒计数，允许 32 位回绕。
+ * @pre 已 init；仅主循环频繁调用，两次服务间隔小于 2^31 ms。
+ * @return 无；初始化前无操作，恢复失败后按 FRAME_GAP_MS 间隔再次尝试。
+ * @note 不等待串口；当前无 DMA，HAL Abort 不等待传输完成。
+ *       bsp_ultrasonic_process 已服务本接口，使用管理器时无需另设底层调度者。
+ */
 void bsp_rs485_process(uint32_t now);
-/** 功能：复制并开始发送；参数：data/length 有效区、当前 tick；返回：状态。
- * 前提：已 init，主循环独占，length=1..16；立即返回。BUSY 包括发送中、静默不足或 RXNE 待处理。
- * OK 仅表示启动，须等待 TC 统计确认完成；now 应取本轮主循环 tick。 */
+/**
+ * @brief 复制短帧并启动中断发送，正常完成后由 TC 回调释放总线。
+ * @param data 非空输入，至少含 length 个可读字节；返回后调用方可复用此缓冲区。
+ * @param length 发送长度，范围 1..BSP_RS485_TX_CAPACITY（当前 16 字节）。
+ * @param now 与 HAL_GetTick 同源的本轮毫秒计数，用于发送期限。
+ * @pre 已 init；仅主循环、由总线所有者调用；不可与超声波管理器混用发送。
+ * @return OK 表示启动；BUSY 表示发送中、静默不足或 RXNE 未处理；
+ *         NOT_READY 表示未就绪或 HAL 启动失败；ARGUMENT 表示输入参数非法。
+ * @note 准备新发送时丢弃旧接收队列，HAL 后续失败也不会恢复这些字节。
+ *       OK 不代表发送完成；应通过 tx_complete_count 的变化确认 TC 事件。
+ */
 bsp_rs485_status_t bsp_rs485_send(const uint8_t *data, size_t length, uint32_t now);
-/** 功能：取一个接收字节；参数：输出指针；返回：是否取到；前提：主循环，非空输出。
- * 无阻塞，短临界区复制。时间戳来自 RX 完成中断，不是应用消费时刻。 */
+/**
+ * @brief 非阻塞取出软件队列中的一个字节及到达时间。
+ * @param byte 输出结构；空指针返回 false。
+ * @pre 仅由同一主循环中的总线消费者调用；管理器使用期间不能另外消费队列。
+ * @return true 表示写入一个字节；队列为空或参数非法返回 false，输出保持原值。
+ * @note 短临界区内复制；received_ms 来自 RX 完成中断，不是应用消费时刻。
+ */
 bool bsp_rs485_receive(bsp_rs485_rx_byte_t *byte);
-/** 功能：读取状态和累计计数；参数：输出指针；返回：无；前提：主循环，非空输出。
- * 短临界区保证快照一致，不清零计数，无阻塞。 */
+/**
+ * @brief 复制驱动状态和累计计数，不主动推进恢复或清零统计。
+ * @param stats 输出结构；空指针时无操作。
+ * @pre 仅主循环调用；允许初始化前读取，此时状态为 OFF。
+ * @return 无；短临界区内取得一致快照。
+ * @note bus_idle 是软件观测状态；send 仍会检查 RXNE，快照不是下一次发送的许可承诺。
+ */
 void bsp_rs485_get_stats(bsp_rs485_stats_t *stats);
-/** 功能：中止当前收发、丢弃队列并恢复接收；参数/返回：无。
- * 前提：已 init，仅主循环且为总线所有者调用；用于停止管理器或取消事务，无等待，不发送数据。 */
+/**
+ * @brief 中止当前收发并尝试恢复接收，用于总线所有者取消事务。
+ * @pre 仅主循环调用；初始化前无操作，不允许其他模块中途取消管理器事务。
+ * @return 无；恢复失败保留 RECOVERING，由 process 继续重试。
+ * @note HAL Abort 成功后丢弃旧队列；若 Abort 失败，不能假定队列已经清空。
+ *       不发送协议数据，不清累计统计；主动取消本身不增加 fault_count。
+ */
 void bsp_rs485_abort(void);
 #ifdef __cplusplus
 }

@@ -17,7 +17,7 @@ extern "C" {
 /** 调试观察值：翻转次数，单位不是秒；32 位无符号计数自然回绕。 */
 extern volatile uint32_t g_heartbeat_count;
 
-/** 调试观察值：最近一次读取状态；仅 OK 表示该次尝试成功。 */
+/** 调试观察值：最近一组已结束的读取状态；仅 OK 表示该次尝试成功。 */
 extern volatile bsp_battery_status_t g_battery_status;
 /** 最近一组成功数据；失败时保留旧值，需结合 status、sample_ms 和 sample_count 判断有效性。 */
 extern volatile bsp_battery_sample_t g_battery_sample;
@@ -41,7 +41,7 @@ void app_bringup_init(void);
  *       不补闪。无符号差可跨 tick 回绕，两次调用间隔必须小于 2^31 ms。
  *       本 App 不自动启动超声波轮询；启用条件见 bsp_ultrasonic.h。
  *       每轮维护 PWM 命令超时；不自动配置或启动推进器/舵机，不以电脑心跳刷新控制期限。
- *       电池读取会有限阻塞，最坏等待见 bsp_battery.h；心跳调度不使用阻塞延时。
+ *       电池每轮最多读取一个原始值，16 次成功后发布均值，单次轮询超时参数为 5ms；心跳调度不使用阻塞延时。
  *       CAN接收中断在电池采样期间继续缓存；软件队列有限，满载能力需上板验证。
  * @return 无。执行期间不调用 HAL_Delay，不允许在 ISR 中调用。
  */

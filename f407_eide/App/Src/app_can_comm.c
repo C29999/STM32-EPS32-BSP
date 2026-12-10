@@ -10,6 +10,7 @@ volatile can_link_stats_t g_can_link_stats;
 volatile can_link_peer_t g_can_peers[CAN_NODE_COUNT];
 static can_link_t s_link;
 static uint32_t s_last_probe_ms;
+static uint32_t s_last_observer_ms;
 static can_message_t s_data[APP_CAN_DATA_CAPACITY];
 static uint32_t s_head, s_tail, s_count;
 
@@ -40,13 +41,11 @@ static void on_data(void *context, const can_message_t *message)
 }
 
 /* 将common状态复制给调试器；各观察量为主循环快照，不是跨线程原子视图。 */
-static void update_observers(void)
+static void update_observers(const bsp_can_stats_t *stats)
 {
     g_can_link_stats = s_link.stats;
     for (uint32_t i = 0U; i < CAN_NODE_COUNT; ++i) g_can_peers[i] = s_link.peers[i];
-    bsp_can_stats_t stats;
-    (void)bsp_can_get_stats(&stats);
-    g_can_stats = stats;
+    g_can_stats = *stats;
 }
 
 void app_can_comm_init(void)
@@ -54,10 +53,13 @@ void app_can_comm_init(void)
     uint32_t now = bsp_board_millis();
     s_head = 0U; s_tail = 0U; s_count = 0U;
     s_last_probe_ms = now;
+    s_last_observer_ms = now;
     g_app_can_comm = (app_can_comm_stats_t){0};
     g_app_can_comm.last_tx_status = BSP_CAN_NOT_READY;
     (void)can_link_init(&s_link, CAN_NODE_F407, now, send_frame, on_data, NULL);
-    update_observers();
+    bsp_can_stats_t stats;
+    (void)bsp_can_get_stats(&stats);
+    update_observers(&stats);
 }
 
 void app_can_comm_process(void)
@@ -86,7 +88,10 @@ void app_can_comm_process(void)
         s_last_probe_ms = now;
         (void)can_link_ping(&s_link, CAN_NODE_ESP32, now);
     }
-    update_observers();
+    if ((uint32_t)(now - s_last_observer_ms) >= APP_CAN_OBSERVER_INTERVAL_MS) {
+        s_last_observer_ms = now;
+        update_observers(&stats);
+    }
 }
 
 can_link_result_t app_can_comm_send_data(uint8_t destination, const uint8_t *payload, uint8_t length)

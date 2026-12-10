@@ -24,7 +24,6 @@ void bsp_diagnostics_set_stage(bsp_boot_stage_t stage)
 {
     g_bsp_diagnostics.boot_stage = stage;
 }
-
 /** 故障终点，不返回；保留原启动阶段和断言位置，仅补充故障寄存器。 */
 void bsp_fault_stop(bsp_fault_code_t code)
 {

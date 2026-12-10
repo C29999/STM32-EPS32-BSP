@@ -8,7 +8,7 @@
  * 注意事项：本模块是BSP接收队列的唯一消费者；业务不得再直接调用bsp_can_receive抢走协议帧。
  *           每轮最多消费16帧，业务队列8条，满时丢新消息并计数；没有RTOS并发或动态分配。
  *           DATA是尽力交付，不自动重试；正式命令的应答、幂等、分片和安全策略后续按业务定义。
- *           所有接口仅主循环调用，禁止ISR调用；观察快照随process刷新。
+ *           所有接口仅主循环调用，禁止ISR调用；链路、节点和 BSP 调试快照每 100ms 刷新一次。
  *********************************************************************************************************************/
 #ifndef APP_CAN_COMM_H
 #define APP_CAN_COMM_H
@@ -17,6 +17,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#define APP_CAN_OBSERVER_INTERVAL_MS 100U
 #define APP_CAN_RX_BUDGET 16U
 #define APP_CAN_DATA_CAPACITY 8U
 #define APP_CAN_ESP32_PROBE_MS 2000U /* 不以电脑在线为条件；无副作用PING。 */

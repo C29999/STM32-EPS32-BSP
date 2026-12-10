@@ -46,14 +46,17 @@ void app_can_comm_process(void) { ++can_polls; }
 
 /* App 调度测试隔离电池采集，实际电池 BSP 在 test_battery.c 中单独通过 HAL 替身测试。 */
 void bsp_battery_init(void) { ++battery_inits; }
-bsp_battery_status_t bsp_battery_read(uint32_t reference_mv, bsp_battery_sample_t *sample)
+bsp_battery_status_t bsp_battery_read_raw(uint16_t *raw)
 {
-    assert(reference_mv == BSP_BATTERY_DEFAULT_REFERENCE_MV);
     ++battery_reads;
-    if (battery_result == BSP_BATTERY_OK) {
-        *sample = (bsp_battery_sample_t){1800U, 1451U, 23395U, reference_mv};
-    }
+    *raw = 1800U + (battery_reads % 2U);
     return battery_result;
+}
+bsp_battery_status_t bsp_battery_convert_raw(uint16_t raw, uint32_t reference_mv, bsp_battery_sample_t *sample)
+{
+    assert(raw == 1801U && reference_mv == BSP_BATTERY_DEFAULT_REFERENCE_MV);
+    *sample = (bsp_battery_sample_t){raw, 1451U, 23395U, reference_mv};
+    return BSP_BATTERY_OK;
 }
 
 /* 检查实际 BSP 使用已确认的 PE3，并记录输出状态。 */
@@ -222,17 +225,30 @@ static void test_battery_schedule(void)
     assert(battery_reads == 0U && g_battery_sample_count == 0U);
     tick = 1000U;
     app_bringup_process();
-    assert(battery_reads == 1U && g_battery_sample_count == 1U);
+    assert(battery_reads == 1U && g_battery_sample_count == 0U);
+    for (unsigned i = 1U; i < BSP_BATTERY_AVERAGE_COUNT; ++i) {
+        assert(battery_reads == i && g_battery_sample_count == 0U);
+        app_bringup_process();
+    }
+    assert(battery_reads == BSP_BATTERY_AVERAGE_COUNT && g_battery_sample_count == 1U);
     assert(g_battery_status == BSP_BATTERY_OK && g_battery_sample.bus_mv == 23395U);
     assert(g_battery_sample_ms == 1000U);
     app_bringup_process();
-    assert(battery_reads == 1U);
-    battery_result = BSP_BATTERY_TIMEOUT;
+    assert(battery_reads == BSP_BATTERY_AVERAGE_COUNT);
     tick = 2000U;
+    app_bringup_process();
+    battery_result = BSP_BATTERY_TIMEOUT;
     app_bringup_process();
     assert(g_battery_status == BSP_BATTERY_TIMEOUT && g_battery_sample_count == 1U);
     assert(g_battery_sample_ms == 1000U && g_battery_sample.bus_mv == 23395U);
     battery_result = BSP_BATTERY_OK;
+    tick = 3000U;
+    for (unsigned i = 1U; i < BSP_BATTERY_AVERAGE_COUNT; ++i) {
+        app_bringup_process();
+        assert(g_battery_sample_count == 1U);
+    }
+    app_bringup_process();
+    assert(g_battery_sample_count == 2U && g_battery_status == BSP_BATTERY_OK);
     begin_at(UINT32_MAX - 500U);
     battery_reads = 0U;
     tick = 498U;
@@ -242,8 +258,14 @@ static void test_battery_schedule(void)
     app_bringup_process();
     assert(battery_reads == 1U);
     g_battery_sample_count = UINT32_MAX;
+    tick = 500U;
+    for (unsigned i = 1U; i < BSP_BATTERY_AVERAGE_COUNT; ++i) {
+        app_bringup_process();
+    }
+    assert(g_battery_sample_ms == 500U);
     tick = 1499U;
     app_bringup_process();
+    assert(battery_reads == BSP_BATTERY_AVERAGE_COUNT + 1U);
     assert(g_battery_sample_count == 0U);
     app_bringup_init();
     assert(g_battery_status == BSP_BATTERY_NOT_READY && g_battery_sample.raw == 0U);

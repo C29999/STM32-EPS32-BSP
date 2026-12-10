@@ -11,13 +11,26 @@
 #ifndef BSP_RS485_IRQ_H
 #define BSP_RS485_IRQ_H
 #include "stm32f4xx_hal.h"
-/** 功能：接收完成入队并重启单字节接收；参数：HAL 句柄；返回：无。
- * 前提：HAL RX 完成回调中调用，不可在主循环手工模拟；其他实例和空指针被忽略。 */
+/**
+ * @brief 将本次接收字节连同 HAL tick 入队，再重挂单字节接收。
+ * @param uart HAL_UART_RxCpltCallback 的句柄；空指针及非 USART3 实例被忽略。
+ * @pre 仅 HAL RX 完成回调调用；BSP 已初始化且处于 RECEIVING。
+ * @return 无；队列溢出或重挂失败时标记恢复，由主循环处理受损事务。
+ */
 void bsp_rs485_on_rx_complete(UART_HandleTypeDef *uart);
-/** 功能：TC 后切回接收；参数：HAL 句柄；返回：无。
- * 前提：仅非 DMA 的 HAL IT TX 完成回调调用，HAL 已确认 TC；其他实例被忽略。 */
+/**
+ * @brief 在 TC 完成后释放 DE，记录完成时刻并重新开启接收。
+ * @param uart HAL_UART_TxCpltCallback 的句柄；空指针及非 USART3 实例被忽略。
+ * @pre 仅当前非 DMA 的 HAL IT TX 完成回调调用；已初始化且处于 SENDING。
+ * @return 无；tx_complete_count 增加，last_tx_complete_ms 供响应超时计时。
+ * @note 不得在 TXE 或 DMA 搬运完成时提前调用，须等最后停止位发完。
+ */
 void bsp_rs485_on_tx_complete(UART_HandleTypeDef *uart);
-/** 功能：记录 UART 错误、释放总线并标记恢复；参数：HAL 句柄；返回：无。
- * 前提：HAL 错误回调；恢复操作延后到主循环，不在中断中等待。 */
+/**
+ * @brief 保存 UART 错误位、释放发送方向并标记 RECOVERING。
+ * @param uart HAL_UART_ErrorCallback 的句柄；空指针及非 USART3 实例被忽略。
+ * @pre 仅 HAL 错误回调调用；BSP 已初始化。
+ * @return 无；中断只记录故障，Abort 和重新接收交给主循环 process。
+ */
 void bsp_rs485_on_error(UART_HandleTypeDef *uart);
 #endif /* BSP_RS485_IRQ_H */

@@ -59,6 +59,8 @@ GUI 完整工程生成和 Makefile 构建尚未验证，详见 [CubeMX 工作流
 
 ## 代码分层与接口
 
+完整的模块入口、周期服务归属、返回值和重复初始化约定见 [BSP 阅读与使用说明](f407_eide/BSP/README.md)。
+
 从 [`main.c`](f407_eide/Core/Src/main.c) 开始，沿调用关系阅读：
 
 `Reset_Handler → SystemInit → main → 复位原因记录 → HAL_Init → SystemClock_Config → MX_GPIO_Init → MX_ADC1_Init → MX_CAN1_Init → MX_USART3_UART_Init → MX_TIM1/3/9_Init → bsp_board_init → app_bringup_init`

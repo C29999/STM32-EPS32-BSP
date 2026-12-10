@@ -10,6 +10,9 @@ static CAN_TypeDef peripheral;
 CAN_HandleTypeDef hcan1 = {&peripheral, 0U};
 static CAN_HandleTypeDef other;
 static uint32_t tick = 123U, primask, free_mailboxes = 3U, notifications;
+static unsigned reinits;
+static bool needs_init;
+static HAL_StatusTypeDef reinit_result;
 static unsigned filters, starts, stops, tx_calls;
 static uint32_t pending, next_mailbox = 1U, aborted;
 static HAL_StatusTypeDef abort_result;
@@ -25,6 +28,16 @@ void test_disable_irq(void) { primask = 1U; }
 void test_set_primask(uint32_t value) { primask = value; }
 uint32_t HAL_CAN_GetError(const CAN_HandleTypeDef *hcan) { return hcan->ErrorCode; }
 HAL_StatusTypeDef HAL_CAN_ResetError(CAN_HandleTypeDef *hcan) { hcan->ErrorCode = 0U; return HAL_OK; }
+HAL_StatusTypeDef HAL_CAN_Init(CAN_HandleTypeDef *hcan)
+{
+    assert(hcan == &hcan1 && primask == 0U);
+    ++reinits;
+    if (reinit_result == HAL_OK) {
+        needs_init = false;
+        hcan->ErrorCode = HAL_CAN_ERROR_NONE;
+    }
+    return reinit_result;
+}
 HAL_StatusTypeDef HAL_CAN_ConfigFilter(CAN_HandleTypeDef *hcan, const CAN_FilterTypeDef *f)
 {
     assert(hcan == &hcan1);
@@ -34,9 +47,15 @@ HAL_StatusTypeDef HAL_CAN_ConfigFilter(CAN_HandleTypeDef *hcan, const CAN_Filter
     assert(f->FilterMaskIdHigh == 0U && f->FilterMaskIdLow == 0U);
     assert(f->FilterFIFOAssignment == CAN_FILTER_FIFO0 && f->FilterActivation == ENABLE);
     ++filters;
-    return filter_result;
+    return needs_init ? HAL_ERROR : filter_result;
 }
-HAL_StatusTypeDef HAL_CAN_Start(CAN_HandleTypeDef *hcan) { assert(hcan == &hcan1); ++starts; return start_result; }
+HAL_StatusTypeDef HAL_CAN_Start(CAN_HandleTypeDef *hcan)
+{
+    assert(hcan == &hcan1);
+    ++starts;
+    needs_init = start_result != HAL_OK;
+    return start_result;
+}
 HAL_StatusTypeDef HAL_CAN_Stop(CAN_HandleTypeDef *hcan) { assert(hcan == &hcan1); ++stops; return HAL_OK; }
 HAL_StatusTypeDef HAL_CAN_ActivateNotification(CAN_HandleTypeDef *hcan, uint32_t mask)
 {
@@ -100,6 +119,7 @@ static bsp_can_stats_t stats(void)
 /* 在独立进程中验证初始化失败路径，避免通过测试后门重置驱动内部状态。 */
 static void test_init_failure(const char *which)
 {
+    tick = UINT32_MAX - 20U;
     if (strcmp(which, "filter") == 0) filter_result = HAL_ERROR;
     else if (strcmp(which, "start") == 0) start_result = HAL_ERROR;
     else notify_result = HAL_ERROR;
@@ -110,6 +130,24 @@ static void test_init_failure(const char *which)
     assert(starts == (filter_result != HAL_OK ? 0U : 1U));
     bsp_can_frame_t frame = {0};
     assert(bsp_can_send(&frame) == BSP_CAN_NOT_READY);
+    tick += BSP_CAN_START_RETRY_MS - 1U;
+    bsp_can_process();
+    assert(reinits == 0U);
+    ++tick;
+    reinit_result = HAL_ERROR;
+    bsp_can_process();
+    bsp_can_process();
+    assert(reinits == 1U && !stats().started);
+    reinit_result = filter_result = start_result = notify_result = HAL_OK;
+    tick += BSP_CAN_START_RETRY_MS;
+    bsp_can_process();
+    assert(reinits == 2U && stats().started && (stats().error_history & HAL_CAN_ERROR_ACK));
+    assert(bsp_can_send(&frame) == BSP_CAN_OK);
+    inject(0x321U, CAN_ID_STD, CAN_RTR_DATA, 1U);
+    assert(bsp_can_receive(&frame) == BSP_CAN_OK && frame.id == 0x321U);
+    tick += BSP_CAN_START_RETRY_MS;
+    bsp_can_process();
+    assert(reinits == 2U);
 }
 
 static void test_send(void)

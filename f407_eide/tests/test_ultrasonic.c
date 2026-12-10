@@ -57,7 +57,7 @@ HAL_StatusTypeDef HAL_UART_Receive_IT(UART_HandleTypeDef *uart, uint8_t *data, u
 {
     assert(uart == &huart3 && data != NULL && size == 1 && direction == GPIO_PIN_RESET);
     ++rx_starts;
-    if (rx_result == HAL_OK) { assert(rx_target == NULL); rx_target = data; }
+    if (rx_result == HAL_OK) { assert(rx_target == NULL); rx_target = data; uart->ErrorCode = HAL_UART_ERROR_NONE; }
     return rx_result;
 }
 HAL_StatusTypeDef HAL_UART_Transmit_IT(UART_HandleTypeDef *uart, const uint8_t *data, uint16_t size)
@@ -212,6 +212,16 @@ static void test_transport(void)
     assert(bsp_rs485_send(bytes, 3, 679) == BSP_RS485_OK);
     rx_result = HAL_ERROR; tx_complete(682); assert(stats().state == BSP_RS485_RECOVERING);
     rx_result = HAL_OK; transport_poll(683); assert(stats().state == BSP_RS485_RECEIVING);
+    /* 与 HAL IRQ 一致，带错误的 RXNE 先进入完成回调，随后进入错误回调。 */
+    huart3.ErrorCode = 0x0CU;
+    unsigned before_fault = stats().fault_count;
+    rx_byte(0xAA, 684);
+    assert(rx_target == NULL && !bsp_rs485_receive(&byte));
+    bsp_rs485_on_error(&huart3);
+    assert(stats().last_uart_error == 0x0CU && stats().fault_count == before_fault + 1U);
+    transport_poll(684);
+    rx_byte(0x42, 685);
+    assert(bsp_rs485_receive(&byte) && byte.data == 0x42);
 }
 
 static void test_gates(void)

@@ -173,6 +173,8 @@ void bsp_rs485_abort(void)
 void bsp_rs485_on_rx_complete(UART_HandleTypeDef *uart)
 {
     if (uart == NULL || uart->Instance != USART3 || !s_initialized || s_stats.state != BSP_RS485_RECEIVING) { return; }
+    /* HAL 先派发 RXNE，再调用 ErrorCallback。重新挂接会清掉本次错误位。 */
+    if (uart->ErrorCode != HAL_UART_ERROR_NONE) { return; }
     const uint32_t now = HAL_GetTick();
     const uint16_t next = (uint16_t)((s_head + 1U) % BSP_RS485_RX_CAPACITY);
     ++s_stats.rx_bytes;

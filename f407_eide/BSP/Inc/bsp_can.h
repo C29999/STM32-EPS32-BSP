@@ -23,7 +23,7 @@
  *   自动重发开启，适应多个节点竞争；process在邮箱等待超过100ms后请求取消，不等待取消完成。
  *   须频繁调用process；CPU停机或主循环阻塞会推迟取消，不能作为硬实时期限。不承诺应用送达。
  *   ABOM 开启，bus-off 由控制器等待总线恢复；bus_off 是当前 ESR 状态，error_history 是历史。
- *   其他节点未在线时CAN初始化仍可成功，不能把started当作连通或指定对端已收到；初始化错误需复位排查。
+ *   其他节点未在线时CAN初始化仍可成功，不能把started当作连通或指定对端已收到。启动失败由 process 定期重试。
  *   初始化成功后再次 init 为无操作，不清队列或统计。无动态分配；计数器自然回绕。
  *   BSP独占 hcan1；运行中不得绕过BSP调用 HAL_CAN_Stop/DeInit 或重新配置过滤器/通知。
  *   收发/快照使用短临界区并恢复原 PRIMASK；主循环必须及时消费，64 帧不保证满负载不丢包。
@@ -40,6 +40,7 @@ extern "C" {
 
 #define BSP_CAN_RX_CAPACITY 64U /* 接收软件队列的可用帧数。 */
 #define BSP_CAN_BITRATE 500000U /* 与 .ioc 的 CAN1 位时序同步维护，单位 bit/s。 */
+#define BSP_CAN_START_RETRY_MS 1000U /* 从上次启动失败结束时计时。 */
 #define BSP_CAN_TX_TIMEOUT_MS 100U /* 从提交计时，到期后的下一次process请求取消；包括重发与仲裁等待。 */
 
 typedef enum {
@@ -82,15 +83,47 @@ typedef struct {
     bool bus_off;           /* 当前 ESR.BOFF，硬件自动恢复后为 false。 */
 } bsp_can_stats_t;
 
-/** @brief 配置全接收过滤器、启动 CAN1 和中断。@return OK 或 HAL_ERROR；成功后重复调用无操作。 */
+/**
+ * @brief 配置全接收过滤器、启动 CAN1 并启用 HAL 通知。
+ * @pre MX_CAN1_Init 已完成；仅在启动阶段由主循环调用。
+ * @return BSP_CAN_OK 或 BSP_CAN_HAL_ERROR；不检测对端是否在线。
+ * @note 成功后重复调用不清队列、统计或邮箱跟踪状态。初始化失败时记录 HAL 错误，
+ *       后续 process 使用既有外设配置重新初始化、过滤和启动。
+ */
 bsp_can_status_t bsp_can_init(void);
-/** @brief 主循环检查3个邮箱，超时异步取消；须频繁调用，未启动时无操作。无参数/返回值。 */
+/**
+ * @brief 检查三个发送邮箱，清理已完成的跟踪项，并为超时项请求异步取消。
+ * @pre 仅主循环频繁调用，HAL tick 和 CAN 中断正常运行。首次 init 前无操作。
+ * @return 无。
+ * @note 不等待 ACK 或取消完成，不消费接收队列。App 的 app_can_comm_process 已调用本接口。
+ *       启动失败每隔 BSP_CAN_START_RETRY_MS 重试，HAL 模式切换可能等待硬件应答。
+ *       tx_timeout_requests 记录请求次数，实际取消结果由 tx_aborted 统计。
+ */
 void bsp_can_process(void);
-/** @brief 非阻塞提交一帧；frame 不可为 NULL，调用后可复用。@return OK/INVALID_ARGUMENT/NOT_READY/BUSY/BUS_OFF/HAL_ERROR。 */
+/**
+ * @brief 非阻塞提交一帧到硬件发送邮箱。
+ * @param frame 非空输入；标准 ID 为 0..0x7FF，扩展 ID 为 0..0x1FFFFFFF，DLC 为 0..8。
+ * @pre init 成功；仅主循环调用，BSP 独占 hcan1。
+ * @return OK、INVALID_ARGUMENT、NOT_READY、BUSY、BUS_OFF 或 HAL_ERROR。
+ * @note 返回前已复制必要的帧头和负载，调用方可立即复用 frame；timestamp_ms 被忽略。
+ *       远程帧只使用 ID/DLC，不发送 data。OK 表示提交成功，应用送达须由上层协议确认。
+ */
 bsp_can_status_t bsp_can_send(const bsp_can_frame_t *frame);
-/** @brief 取出最早一帧；非 OK 时不改写 frame。@return OK/EMPTY/NOT_READY/INVALID_ARGUMENT。 */
+/**
+ * @brief 从软件接收队列取出最早到达的一帧。
+ * @param frame 非空输出；仅返回 OK 时覆盖整个结构，其余情况保持原值。
+ * @pre 仅主循环调用；不等待新帧，可按本轮工作预算重复调用。
+ * @return OK、EMPTY、NOT_READY 或 INVALID_ARGUMENT。
+ * @note timestamp_ms 是 ISR 取出硬件帧时的 tick；接收帧 DLC 之外的数据字节为零。
+ */
 bsp_can_status_t bsp_can_receive(bsp_can_frame_t *frame);
-/** @brief 获取统计与实时总线状态；stats 不可为 NULL。@return OK 或 INVALID_ARGUMENT，允许初始化前读取。 */
+/**
+ * @brief 复制累计统计、队列深度和当前总线状态。
+ * @param stats 非空输出；成功覆盖整个结构，不清除内部统计或历史错误位。
+ * @pre 仅主循环调用；允许初始化前或初始化失败后读取。
+ * @return OK 或 INVALID_ARGUMENT；未启动时 started=false、esr=0、bus_off=false。
+ * @note 快照使用短临界区；started 只说明本驱动启动状态，不能据此判断某个节点在线。
+ */
 bsp_can_status_t bsp_can_get_stats(bsp_can_stats_t *stats);
 
 #ifdef __cplusplus

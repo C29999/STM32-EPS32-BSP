@@ -6,12 +6,13 @@
 
 static uint32_t tick;
 static bsp_can_frame_t input[64], output[128];
+static unsigned stats_reads;
 static unsigned read_head, read_tail, writes;
 static bsp_can_status_t send_result;
 static bsp_can_stats_t snapshot;
 void bsp_can_process(void) {}
 uint32_t bsp_board_millis(void) { return tick; }
-bsp_can_status_t bsp_can_get_stats(bsp_can_stats_t *stats) { *stats = snapshot; return BSP_CAN_OK; }
+bsp_can_status_t bsp_can_get_stats(bsp_can_stats_t *stats) { ++stats_reads; *stats = snapshot; return BSP_CAN_OK; }
 bsp_can_status_t bsp_can_receive(bsp_can_frame_t *frame)
 {
     if (read_head == read_tail) return BSP_CAN_EMPTY;
@@ -24,6 +25,7 @@ bsp_can_status_t bsp_can_send(const bsp_can_frame_t *frame)
 
 static void begin_at(uint32_t now)
 {
+    stats_reads = 0U;
     tick = now; read_head = read_tail = writes = 0U;
     send_result = BSP_CAN_OK; snapshot = (bsp_can_stats_t){.started=true};
     app_can_comm_init();
@@ -55,6 +57,10 @@ static void test_routing(void)
     const uint8_t expected[] = {1U,0x42U,0x11U,0x22U,0x33U,0x44U};
     assert(memcmp(output[0].data, expected, 6U) == 0);
     assert(g_app_can_comm.rx_processed == 6U && g_app_can_comm.rx_unsupported == 2U);
+    assert(stats_reads == 2U && g_can_link_stats.rx_ignored == 0U);
+    tick = APP_CAN_OBSERVER_INTERVAL_MS;
+    app_can_comm_process();
+    assert(stats_reads == 3U);
     assert(g_can_link_stats.rx_ignored == 1U && g_can_link_stats.rx_invalid == 1U);
     app_can_comm_process(); assert(writes == 2U);
 }
@@ -75,6 +81,8 @@ static void test_independent_schedule(void)
     can_message_t reply; assert(can_protocol_decode(&raw, &reply));
     reply.type = CAN_MSG_PONG; reply.source = CAN_NODE_ESP32; reply.destination = CAN_NODE_F407;
     enqueue(&reply); tick = 2001U; app_can_comm_process();
+    assert(g_can_peers[CAN_NODE_ESP32].ping_state == CAN_PING_WAITING);
+    tick = 2100U; app_can_comm_process();
     assert(g_can_peers[CAN_NODE_ESP32].online && g_can_peers[CAN_NODE_ESP32].ping_state == CAN_PING_REPLIED);
     assert(!g_can_peers[CAN_NODE_HOST].online);
     begin_at(UINT32_MAX - 500U);
