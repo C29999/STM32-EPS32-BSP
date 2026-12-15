@@ -1,22 +1,17 @@
-# ESP32-P4 工程预留
+# 自研 P4C5 + F407 双主控板 CAN BSP
 
-本目录尚未建立ESP-IDF固件工程，也未编译或烧录ESP32。核心板具体版本（资料中的P4C5）、
-P4的CAN TX/RX GPIO以及实际ESP-IDF版本应在编写TWAI端口前核对。
+ESP32-P4 使用 GPIO20 发送、GPIO21 接收。投板连接表中 U8 的 29、30 脚分别接 U17 的 D、R。板上两颗 MCU 共用 500 kbit/s 经典 CAN，P4 节点地址为 2，F407 为 1，USB-CAN 上位机为 3。
 
-通信基础已放在 [common](../common/README.md)，地址固定为`CAN_NODE_ESP32=2`。
-不必等待电脑启动；初始化自身CAN端口后即可处理F407的PING、收发业务数据并每秒发送心跳。
-两MCU使用经典CAN 500k，不能把Wi-Fi协处理器C5未经确认地当作这个CAN节点。
+## 构建
 
-后续ESP-IDF接入要求：
+进入 `p4_espidf` 目录，在 ESP-IDF 6.1.1 终端执行 `idf.py build`。工程直接编译 F407 同用的 `Firmware/dual_mcu_board/common`。换工作目录时可用 `idf.py -DDUAL_MCU_COMMON_DIR=<common目录的绝对路径> reconfigure` 更新依赖路径。
 
-1. 创建真实P4工程，使用经核实的GPIO和板上收发器，正常/主动模式、经典CAN、500k。
-2. 将`../common`加入项目的`EXTRA_COMPONENT_DIRS`；组件中只有纯C协议，不依赖HAL。
-3. 从一个通信任务调用`can_link_init(..., CAN_NODE_ESP32, ...)`、`can_link_on_frame`及`can_link_poll`。
-4. TWAI接收回调只缓存数据，任务中剔除扩展/远程/FD帧后转换为`can_protocol_frame_t`；不要在ISR运行协议。
-5. 发送端口须同步复制帧并立即返回是否提交；本地排队/重发要有期限，勿让超时旧PING长期滞留。
-   具体使用哪个TWAI API和如何取消待发帧，应按选定IDF版本实现并测试。
-6. 毫秒数取本机单调时钟的低32位；勿由主机提供时基，勿等待主机握手才启动心跳或响应。
-7. DATA回调复制消息到应用队列；电源/控制等副作用业务在业务层执行，定义应答和幂等策略。
-8. 按 [三节点验收](../docs/can-protocol.md) 验证无主机、主机插拔、两个MCU分别掉线和恢复。
+当前 sdkconfig 选择 P4 最低芯片修订 v3.1，镜像配置 Flash 容量为 2 MB。上板时用 `esptool --chip esp32p4 -p COMx flash-id` 核对芯片修订和 Flash 容量，再使用对应配置执行 `idf.py -p COMx flash monitor`。将 COMx 换成实物端口。
 
-本次只交付可复用协议和端口契约，不把主机模拟测试当作ESP32硬件适配已经完成。
+## 联调
+
+1. F407 运行公共协议 V1 固件，P4 启动后，串口应出现 `CAN node 2 ready`。P4 收到 F407 的有效消息后打印 `F407 online`，失联约三秒后打印 `F407 offline`。
+2. 用 USB-CAN 以标准数据帧观测，P4 每秒广播心跳 ID `0x620`，F407 心跳为 `0x610`。两颗 MCU 可在上位机断开时继续通信。
+3. 从上位机发送 ID `0x232`、DLC 6、数据 `01 2A 78 56 34 12`。预期 P4 以 ID `0x323` 原样回送这六个字节。再向 ID `0x432` 发送 `01 2B AA 55`，P4 串口应打印源节点 3、序号 43 和业务数据 `AA 55`。
+
+应用入口在 `main/hello_world_main.c`。同一任务依次调用 `bsp_can_init`、持续调用 `bsp_can_service`，通过 `bsp_can_send_data` 和 `bsp_can_receive_data` 收发最多 6 字节的业务载荷。发送接口返回提交结果。接收队列满时丢弃新帧，DATA 为尽力交付。

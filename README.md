@@ -16,7 +16,7 @@ PC0 / ADC1_IN10 已接入电池电压 BSP，App 每 1000ms 读取 16 次平均�
 CAN1 使用 PD0/PD1 和板上 SN65HVD230，默认500k；已封装中断接收队列、非阻塞发送和错误统计。
 F407、ESP32、电脑使用地址1/2/3；F407独立发0x610心跳、探测ESP32，电脑缺席不阻塞双MCU。
 原0x700/701/702已停用，电脑对F407使用0x231 PING/0x313 PONG；详见 [三节点协议](docs/can-protocol.md)。
-ESP32 TWAI端口和电脑USB-CAN驱动后续开发，本次验证共用纯C协议及F407适配。
+ESP32-P4 TWAI 端口与 F407 共用 CAN 协议，构建与联调步骤见 [P4 工程说明](p4_espidf/README.md)。电脑 USB-CAN 驱动待接入。
 接线、终端电阻、模块固件区别和验收步骤见 [CAN联调说明](docs/f407-can.md)。
 
 2026-12-08 增加五路共享RS485超声波BSP：USART3中断收发、纯C候选Modbus解析、
@@ -115,7 +115,7 @@ CAN测试覆盖收发边界、队列溢出与回绕、PRIMASK恢复、HAL错误�
 ## 目录
 
 - `f407_eide/`：STM32F407 的 EIDE 工程
-- `p4_espidf/`：ESP32-P4 的 ESP-IDF 工程，后续建立
+- `p4_espidf/`：ESP32-P4 的 ESP-IDF 工程，包含板载 CAN 驱动和应用入口
 - `common/`：双 MCU 共用协议和数据结构
 - `docs/`：引脚、构建、烧录和测试记录
 
