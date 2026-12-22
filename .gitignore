@@ -15,3 +15,9 @@ Release/
 .eide/obj.options.*
 .eide/log/
 *.log
+
+# ESP-IDF generated files and local Wi-Fi settings
+/p4c5_wifi_tcp/managed_components/
+/p4c5_wifi_tcp/sdkconfig
+/p4c5_wifi_tcp/sdkconfig.old
+/p4c5_wifi_tcp/flash_log.txt

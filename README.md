@@ -2,7 +2,15 @@
 
 目标：为自研 STM32F407 + ESP32-P4C5 双 MCU 主板建立可复现的 BSP、驱动、RTOS 和通信工程。
 
-## 当前阶段：HAL BSP、电池采样与 三节点CAN通信基础已通过软件构建和主机测试
+## 应用层开发入口
+
+**[先读交接说明](docs/app-handoff.md)**。电池采样测点曾报告过压，排险前保持断电。双 MCU CAN、双摄并发和自动发现仍需实板验证。
+
+- [STM32F407](f407_eide/README.md) 的应用从 `App/` 开始。CAN_HSI 和 BATTERY_UART 仅用于独立诊断。
+- [ESP32-P4 综合工程](p4c5_wifi_tcp/README.md) 包含 C5 联网、CAN、USB / CSI 视频和 UDP 发现，使用 16 MB 分区配置。
+- [上位机](https://github.com/C29999/github-desk) 提供设备发现和双摄预览。[P4 独立 CAN 工程](p4_espidf/README.md) 保留供单项联调，烧录清单与综合工程不可混用。
+
+## 早期开发与验收记录（2026-12-07 至 12-08）
 
 2026-12-07 已完成 BSP 分层和中文接口注释，通过 CubeMX 重新生成及 USER CODE 保留检查、
 五套主机逻辑测试；接入 CAN 后 EIDE 完整重编译为 32 个 C 文件 + 1 个汇编文件，0 错误、0 警告。
@@ -33,14 +41,14 @@ ESP32-P4 TWAI 端口与 F407 共用 CAN 协议，构建与联调步骤见 [P4 �
 ## 打开和编译
 
 在 VS Code 中打开 [`f407_bringup.code-workspace`](f407_eide/f407_bringup.code-workspace)，
-不要只打开上级空目录。当前本机已打开这个工作区。
+不要只打开上级空目录。
 
 1. 在 EIDE 工程树确认 `f407_bringup` / `Debug`。
 2. 点击 EIDE 的“编译”，或按 `Ctrl+Shift+B` 运行默认任务 `EIDE: Build F407`。
 3. 检查 `f407_eide/build/Debug/f407_bringup.elf`、`.hex`、`.bin`。
 
-本机工具链为 GNU Arm Embedded Toolchain **10.3-2021.10**，放在
-`C:/Users/10503/.eide/tools/gcc_arm_10.3_2021.10`。
+参考工具链为 GNU Arm Embedded Toolchain **10.3-2021.10**，默认位于
+`${userHome}/.eide/tools/gcc_arm_10.3_2021.10`。
 工作区使用 `${userHome}` 表达路径；其他电脑安装同版本并调整 EIDE 的工具链路径即可。
 CMSIS、HAL 和启动文件的所需源码已随项目保存，日常编译不需要联网下载。
 
@@ -50,7 +58,7 @@ CMSIS、HAL 和启动文件的所需源码已随项目保存，日常编译不�
 在 `f407_eide` 目录运行：
 
 ```powershell
-& '.\tools\generate_cubemx.ps1' -CubeMxDirectory 'D:\Users\10503\AppData\Local\Programs\STM32CubeMX'
+& '.\tools\generate_cubemx.ps1' -CubeMxDirectory "$env:LOCALAPPDATA\Programs\STM32CubeMX"
 ```
 
 其他电脑替换为自己的 CubeMX 安装路径。脚本先备份、在临时目录生成并检查 USER CODE，
@@ -115,6 +123,7 @@ CAN测试覆盖收发边界、队列溢出与回绕、PRIMASK恢复、HAL错误�
 ## 目录
 
 - `f407_eide/`：STM32F407 的 EIDE 工程
+- `p4c5_wifi_tcp/`：ESP32-P4 的 Wi-Fi、视频、自动发现及 CAN 综合工程
 - `p4_espidf/`：ESP32-P4 的 ESP-IDF 工程，包含板载 CAN 驱动和应用入口
 - `common/`：双 MCU 共用协议和数据结构
 - `docs/`：引脚、构建、烧录和测试记录

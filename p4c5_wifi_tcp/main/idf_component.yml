@@ -1,0 +1,5 @@
+dependencies:
+  # Pinned to the ESP-Hosted slave firmware flashed on the on-board C5.
+  espressif/esp_hosted: "2.12.9"
+  espressif/esp_wifi_remote: "^1.6.5"
+  espressif/usb_host_uvc: "2.6.1"

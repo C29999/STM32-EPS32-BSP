@@ -118,6 +118,41 @@ static void test_data_queue_and_budget(void)
     assert(app_can_comm_send_data(CAN_NODE_F407, payload, 1U) == CAN_LINK_INVALID);
 }
 
+/* 先只接电脑，再接入P4。P4缺席引发的重试和超时不应阻塞电脑PING。 */
+static void test_host_first_then_p4(void)
+{
+    begin_at(0U);
+    bsp_can_frame_t host = {.id=0x231U, .dlc=6U, .data={1U,42U,0x78U,0x56U,0x34U,0x12U}};
+    for (tick = 1000U; tick <= 4000U; tick += 250U) {
+        unsigned first = writes;
+        ++host.data[1];
+        input[read_head++] = host;
+        app_can_comm_process();
+        assert(writes > first && output[first].id == 0x313U && output[first].dlc == host.dlc);
+        assert(memcmp(output[first].data, host.data, host.dlc) == 0);
+        if (tick % 1000U == 0U) {
+            assert(output[first + 1U].id == 0x610U && output[first + 1U].dlc == 8U);
+        }
+        if (tick == 3000U) {
+            assert(g_can_peers[CAN_NODE_HOST].online && !g_can_peers[CAN_NODE_ESP32].seen);
+            assert(g_can_link_stats.ping_retries == 2U && g_can_link_stats.ping_timeouts == 1U);
+        }
+    }
+
+    /* 完成4000ms处的自动探测，同时验证电脑给P4的请求不会被F407抢答。 */
+    bsp_can_frame_t pong = output[writes - 1U];
+    assert(pong.id == 0x212U && pong.dlc == 6U);
+    pong.id = 0x321U;
+    input[read_head++] = pong;
+    host.id = 0x232U;
+    input[read_head++] = host;
+    unsigned before = writes;
+    tick = 4100U;
+    app_can_comm_process();
+    assert(writes == before && g_can_peers[CAN_NODE_HOST].online && g_can_peers[CAN_NODE_ESP32].online);
+    assert(g_can_link_stats.ping_replied == 1U && g_can_link_stats.ping_timeouts == 1U);
+}
+
 static void test_busy_and_peer_independence(void)
 {
     begin_at(0U); send_result = BSP_CAN_BUSY;
@@ -137,7 +172,8 @@ static void test_busy_and_peer_independence(void)
 int main(void)
 {
     assert(app_can_comm_ping(CAN_NODE_ESP32) == CAN_LINK_INVALID);
-    test_routing(); test_independent_schedule(); test_data_queue_and_budget(); test_busy_and_peer_independence();
-    puts("PASS: F407 CAN adapter, shared routing, independent ESP32 probe, business queue/drop/wrap, RX budget, tick wrap, local busy/bus-off");
+    test_routing(); test_independent_schedule(); test_host_first_then_p4();
+    test_data_queue_and_budget(); test_busy_and_peer_independence();
+    puts("PASS: F407 CAN adapter, host first then P4, shared routing, independent ESP32 probe, business queue/drop/wrap, RX budget, tick wrap, local busy/bus-off");
     return 0;
 }

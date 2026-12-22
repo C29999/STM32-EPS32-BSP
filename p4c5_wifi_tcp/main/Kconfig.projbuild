@@ -1,0 +1,21 @@
+menu "P4C5 Wi-Fi demo"
+
+    config APP_WIFI_SSID
+        string "Wi-Fi SSID"
+        default "myssid"
+        help
+            Name of the access point or phone hotspot the board joins.
+
+    config APP_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default ""
+        help
+            WPA2 password of that access point.
+
+    config APP_TCP_PORT
+        int "TCP server port"
+        default 3333
+        help
+            Port the board listens on after it gets an address.
+
+endmenu
